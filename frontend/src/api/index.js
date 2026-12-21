@@ -1,0 +1,47 @@
+// DATA-ACCESS LAYER (mock). Replace these functions with fetch() calls; keep names and shapes. See docs/API.md
+/* DATA LAYER: the only file the backend developer needs to replace.
+   Every function is async and throws Error(message) on failure. Shapes: docs/API.md */
+const api = (() => {
+  const TYPES = {Bonafide:2,Transcript:7,'ID Card Reissue':5,'Fee Receipt Copy':1,'No-Dues':3};
+  const STAGES = ['Requested','Processing','Ready for Pickup','Collected'];
+  const ROLES = ['staff','hod','principal'];
+  const person = (name,prn,branch,approved) => ({name,prn,branch,approved,role:'student',email:name.split(' ')[0].toLowerCase()+'@campusdesk.edu',year:'TE',div:'B',phone:'+91 90000 00000'});
+  const req = (n,type,stage,prn,purpose,date,reason) => ({ref:'CD-2026-0'+n,code:'CDV-0'+n+'-'+(n*97).toString(16).toUpperCase(),type,stage,prn,purpose,date,reason,otp:stage===2?'482913':null});
+  const seed = {
+    users:[person('Aarav Deshmukh','72210345K','Computer Engineering',2),person('Priya Kulkarni','72210412M','Mechanical Engineering',0),person('Rohan Patil','72210288J','Civil Engineering',1),
+      ...[...ROLES,'admin'].map(r=>({name:r[0].toUpperCase()+r.slice(1),role:r,email:r+'@campusdesk.edu'}))],
+    requests:[req(146,'No-Dues',1,'72210345K','Semester clearance','02 Nov 2026'),req(145,'Transcript',0,'72210412M','Internship','29 Oct 2026'),req(142,'Bonafide',2,'72210345K','Scholarship','26 Oct 2026'),req(117,'No-Dues',3,'72210345K','Semester clearance','05 Oct 2026'),req(109,'ID Card Reissue',-1,'72210345K','Card lost','28 Sep 2026','Police report copy missing')],
+    notes:[{prn:'72210345K',text:'Your Bonafide is ready for pickup',read:false}], session:null};
+  let db; try { db = JSON.parse(localStorage.getItem('cd')) } catch {} db = db || seed;
+  const save = () => { try { localStorage.setItem('cd', JSON.stringify(db)) } catch {} };
+  const fail = m => { throw new Error(m) };
+  const me = () => db.users.find(u => u.email === db.session);
+  const need = (...roles) => { const u = me(); if (!u || (roles.length && !roles.includes(u.role))) fail('You do not have access to this action.'); return u };
+  const find = ref => db.requests.find(r => r.ref === ref) || fail('Request not found.');
+  const notify = (prn,text) => db.notes.unshift({prn,text,read:false});
+  const wrap = fn => async (...a) => { await new Promise(r => setTimeout(r,150)); const out = fn(...a); save(); return JSON.parse(JSON.stringify(out ?? null)) };
+  const fns = {
+    session: () => me(),
+    // Demo only: one shared password. Real auth belongs on the server.
+    login: ({email,password}) => { const u = db.users.find(x => x.email === email.trim().toLowerCase()); if (!u || password !== 'demo1234') fail('Email or password is incorrect.'); db.session = u.email; return u },
+    signup: d => { const email = d.email.trim().toLowerCase(); if (db.users.some(u => u.email === email || u.prn === d.prn)) fail('An account with this email or PRN already exists.');
+      const u = {name:d.name,email,prn:d.prn,branch:d.branch,year:d.year,div:d.div,phone:d.phone,role:'student',approved:0}; db.users.push(u); db.session = email; return u },
+    logout: () => { db.session = null },
+    updatePhone: ({phone}) => { need('student').phone = phone },
+    // Students get their own requests (with OTP). Office roles get all, never the OTP.
+    requests: () => { const u = need(); return db.requests.filter(r => u.role !== 'student' || r.prn === u.prn).map(r => { const s = db.users.find(x => x.prn === r.prn); return {...r, otp:u.role === 'student' ? r.otp : undefined, name:s.name, branch:s.branch} }) },
+    create: ({type,purpose}) => { const u = need('student'); const n = 1 + Math.max(...db.requests.map(r => +r.ref.slice(-4))); const r = req(n,type,0,u.prn,purpose,new Date().toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'})); r.ref = 'CD-2026-' + String(n).padStart(4,'0'); db.requests.unshift(r) },
+    advance: ref => { need('staff','admin'); const r = find(ref); if (r.stage < 0 || r.stage > 1) fail('This request cannot move forward.'); r.stage++; if (r.stage === 2) r.otp = String(100000 + crypto.getRandomValues(new Uint32Array(1))[0] % 900000); notify(r.prn, r.type + ': ' + STAGES[r.stage]) },
+    reject: ({ref,reason}) => { need('staff','admin'); const r = find(ref); if (r.stage < 0 || r.stage > 2) fail('This request cannot be rejected.'); Object.assign(r,{stage:-1,reason,otp:null}); notify(r.prn, r.type + ' was rejected: ' + reason) },
+    collect: ({ref,otp}) => { need('staff','admin'); const r = find(ref); if (r.stage !== 2 || r.otp !== otp) fail('That code does not match. Ask the student to check it.'); r.stage = 3; r.otp = null; notify(r.prn, r.type + ' collected') },
+    students: () => { need(...ROLES,'admin'); return db.users.filter(u => u.role === 'student') },
+    approve: prn => { const u = need(...ROLES,'admin'); const s = db.users.find(x => x.prn === prn); if (s.approved > 2 || (u.role !== 'admin' && ROLES[s.approved] !== u.role)) fail('It is not your turn to approve.'); notify(prn, ROLES[s.approved].toUpperCase() + ' approved your profile'); s.approved++ },
+    notifications: () => db.notes.filter(n => n.prn === need().prn),
+    readNotifications: () => { const u = need(); db.notes.forEach(n => { if (n.prn === u.prn) n.read = true }) },
+    // Public: return only these fields.
+    verify: code => { const r = db.requests.find(x => x.code === code.trim().toUpperCase() && x.stage >= 2); if (!r) return null; const s = db.users.find(u => u.prn === r.prn); return {Document:r.type,Reference:r.ref,'Issued to':s.name,PRN:s.prn,Branch:s.branch,Status:STAGES[r.stage]} },
+    ask: ({question}) => /otp|pick|collect/i.test(question) ? 'When your request is Ready for Pickup, show the 6-digit OTP from your dashboard at the counter.' : /qr|verif/i.test(question) ? 'Each issued PDF has a QR and a code. Scan it or enter the code on the Verify page.' : 'You can request a Bonafide, Transcript, ID Card Reissue, Fee Receipt Copy or No-Dues from your dashboard.'
+  };
+  return {TYPES, STAGES, ROLES, ...Object.fromEntries(Object.entries(fns).map(([k,f]) => [k, wrap(f)]))};
+})();
+export default api
