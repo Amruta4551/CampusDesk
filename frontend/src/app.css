@@ -6,10 +6,80 @@ button.card[aria-pressed=true]{border-color:var(--accent);background:var(--pill)
 button{cursor:pointer}button:disabled{opacity:.5;cursor:default}
 button.btn{font-family:inherit}.btn.sm{padding:7px 14px;font-size:13px}
 input,select{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:11px 14px;min-width:0}
-img.logo{object-fit:contain}
-dialog{margin:auto;border:0;border-radius:20px;padding:24px;width:min(440px,92vw);background:var(--bg);color:var(--ink)}dialog::backdrop{background:rgba(59,36,26,.65)}
+img.logo{object-fit:cover;background:#fff}
+
+/* dialog — scrollable, never taller than the viewport, good padding on small screens */
+dialog{
+  margin: auto;
+  border: 0;
+  border-radius: 20px;
+  padding: clamp(16px, 5vw, 24px);
+  width: min(440px, 92vw);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  background: var(--bg);
+  color: var(--ink);
+}
+dialog::backdrop{background:rgba(59,36,26,.65)}
+
+/* Modal close button — 44×44 tap target */
+dialog .modal-close-btn {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  margin: -10px -10px -10px 0;
+  border-radius: 10px;
+}
+dialog .modal-close-btn:hover { background: var(--pill); }
+
 .vbox{background:var(--deep);color:var(--deep-ink);border-radius:20px;padding:36px;display:flex;flex-wrap:wrap;gap:20px;justify-content:space-between;align-items:center}
 .cert{margin:24px auto;max-width:720px;width:calc(100% - 24px);background:#fff;border:3px double var(--btn);padding:clamp(20px,6vw,56px)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 @media print{.noprint{display:none!important}.cert{margin:0;width:100%}}
 button:not(.btn):not(.card){background:none;border:0;color:inherit}
+
+/* ── Assistant widget ───────────────────────────────────────────── */
+
+/* FAB — fixed bottom-right, clear of system nav bars */
+.assistant-fab {
+  position: fixed !important;
+  right: 16px;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  z-index: 40;
+  /* 48×48 tap target */
+  min-width: 48px;
+  min-height: 48px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+}
+
+/* Chat panel — sits above the FAB */
+.assistant-panel {
+  position: fixed !important;
+  right: 16px;
+  /* FAB is ~48px tall + 16px bottom + safe-area; add 8px gap */
+  bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+  z-index: 40;
+  display: grid;
+  gap: 12px;
+  /* desktop: fixed width; mobile: stretch to near-full width */
+  width: min(340px, calc(100vw - 32px));
+  /* never taller than ~60% of the viewport */
+  max-height: min(480px, 60dvh);
+  overflow-y: auto;
+}
+
+@media (max-width: 480px) {
+  .assistant-fab {
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+  .assistant-panel {
+    right: 12px;
+    left: 12px;
+    width: auto;
+    bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+  }
+}

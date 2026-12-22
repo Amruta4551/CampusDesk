@@ -19,13 +19,43 @@ const api = (() => {
   const need = (...roles) => { const u = me(); if (!u || (roles.length && !roles.includes(u.role))) fail('You do not have access to this action.'); return u };
   const find = ref => db.requests.find(r => r.ref === ref) || fail('Request not found.');
   const notify = (prn,text) => db.notes.unshift({prn,text,read:false});
-  const wrap = fn => async (...a) => { await new Promise(r => setTimeout(r,150)); const out = fn(...a); save(); return JSON.parse(JSON.stringify(out ?? null)) };
+  const wrap = fn => async (...a) => { await new Promise(r => setTimeout(r,150)); const out = await fn(...a); save(); return JSON.parse(JSON.stringify(out ?? null)) };
   const fns = {
     session: () => me(),
     // Demo only: one shared password. Real auth belongs on the server.
     login: ({email,password}) => { const u = db.users.find(x => x.email === email.trim().toLowerCase()); if (!u || password !== 'demo1234') fail('Email or password is incorrect.'); db.session = u.email; return u },
     signup: d => { const email = d.email.trim().toLowerCase(); if (db.users.some(u => u.email === email || u.prn === d.prn)) fail('An account with this email or PRN already exists.');
       const u = {name:d.name,email,prn:d.prn,branch:d.branch,year:d.year,div:d.div,phone:d.phone,role:'student',approved:0}; db.users.push(u); db.session = email; return u },
+    addStaff: d => {
+      need('admin');
+      const name = typeof d.name === 'string' ? d.name.trim() : '';
+      const employeeId = typeof d.employeeId === 'string' ? d.employeeId.trim() : '';
+      const email = typeof d.email === 'string' ? d.email.trim().toLowerCase() : '';
+      const role = typeof d.role === 'string' ? d.role.trim().toLowerCase() : '';
+      const department = typeof d.department === 'string' ? d.department.trim() : '';
+      const phone = typeof d.phone === 'string' ? d.phone.trim() : '';
+      const dateOfJoining = typeof d.dateOfJoining === 'string' ? d.dateOfJoining.trim() : '';
+      if (!name) fail('Full name is required.');
+      if (!/^[a-z0-9]+$/i.test(employeeId)) fail('Employee ID is required and may contain only letters and numbers.');
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail('Enter a valid college email address.');
+      if (!['staff','hod','principal'].includes(role)) fail('Choose Staff, HOD or Principal as the role.');
+      if (role !== 'principal' && !department) fail('Department is required for Staff and HOD.');
+      if (!/^\d{10}$/.test(phone)) fail('Mobile number must be exactly 10 digits.');
+      if (dateOfJoining) {
+        const joiningDate = new Date(`${dateOfJoining}T00:00:00`);
+        const [year, month, day] = dateOfJoining.split('-').map(Number);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dateOfJoining) || Number.isNaN(joiningDate.getTime()) || joiningDate.getFullYear() !== year || joiningDate.getMonth() + 1 !== month || joiningDate.getDate() !== day) fail('Enter a valid date of joining.');
+        const today = new Date();
+        today.setHours(0,0,0,0);
+        if (joiningDate > today) fail('Date of joining cannot be in the future.');
+      }
+      if (db.users.some(u => u.employeeId?.toLowerCase() === employeeId.toLowerCase())) fail('This employee ID is already in use.');
+      if (db.users.some(u => u.email?.toLowerCase() === email)) fail('This college email is already in use.');
+      const staff = {name,employeeId,email,role,department,phone,dateOfJoining:dateOfJoining || null};
+      db.users.push(staff);
+      return staff;
+    },
+    staffList: () => { need('admin'); return db.users.filter(u => ['staff','hod','principal'].includes(u.role) && u.employeeId).map(({name,employeeId,role,department}) => ({name,employeeId,role,department})) },
     logout: () => { db.session = null },
     updatePhone: ({phone}) => { need('student').phone = phone },
     // Students get their own requests (with OTP). Office roles get all, never the OTP.
@@ -40,7 +70,48 @@ const api = (() => {
     readNotifications: () => { const u = need(); db.notes.forEach(n => { if (n.prn === u.prn) n.read = true }) },
     // Public: return only these fields.
     verify: code => { const r = db.requests.find(x => x.code === code.trim().toUpperCase() && x.stage >= 2); if (!r) return null; const s = db.users.find(u => u.prn === r.prn); return {Document:r.type,Reference:r.ref,'Issued to':s.name,PRN:s.prn,Branch:s.branch,Status:STAGES[r.stage]} },
-    ask: ({question}) => /otp|pick|collect/i.test(question) ? 'When your request is Ready for Pickup, show the 6-digit OTP from your dashboard at the counter.' : /qr|verif/i.test(question) ? 'Each issued PDF has a QR and a code. Scan it or enter the code on the Verify page.' : 'You can request a Bonafide, Transcript, ID Card Reissue, Fee Receipt Copy or No-Dues from your dashboard.'
+    // TODO (backend): Replace this mock with a real endpoint, e.g. POST /auth/forgot-password.
+    // The endpoint must: (1) look up the email silently, (2) if found, email a single-use
+    // time-limited reset link, (3) always return 200 with a generic body — never reveal
+    // whether the email exists, and (4) be rate-limited (e.g. 3 requests per hour per IP).
+    // DEMO BEHAVIOUR: no email is actually sent; this mock always resolves after ~600 ms.
+    requestPasswordReset: async ({ email }) => {
+      await new Promise(r => setTimeout(r, 600))
+      void email // suppress unused-variable warnings
+      return null
+    },
+    ask: async ({question,history = []}) => {
+      const baseUrl = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '')
+      let response
+      try {
+        response = await fetch(`${baseUrl}/assistant`, {
+          method: 'POST',
+          headers: {'Content-Type':'application/json'},
+          body: JSON.stringify({question,history})
+        })
+      } catch {
+        throw new Error('Sorry, the assistant is unavailable right now. Please try again shortly.')
+      }
+
+      let result
+      try {
+        result = await response.json()
+      } catch {
+        throw new Error('Sorry, the assistant is unavailable right now. Please try again shortly.')
+      }
+
+      if (!response.ok) {
+        const code = result?.error?.code
+        if (code === 'RATE_LIMIT_EXCEEDED' || code === 'UPSTREAM_RATE_LIMITED') {
+          throw new Error('The assistant is busy. Please wait a moment and try again.')
+        }
+        throw new Error('Sorry, the assistant is unavailable right now. Please try again shortly.')
+      }
+      if (typeof result?.answer !== 'string') {
+        throw new Error('Sorry, the assistant is unavailable right now. Please try again shortly.')
+      }
+      return result.answer
+    }
   };
   return {TYPES, STAGES, ROLES, ...Object.fromEntries(Object.entries(fns).map(([k,f]) => [k, wrap(f)]))};
 })();

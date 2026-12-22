@@ -25,7 +25,8 @@ h1,h2,h3,h4,p{margin:0}
 header{background:var(--surface);border-bottom:1px solid var(--line);position:sticky;top:env(safe-area-inset-top,0px);z-index:20}
 .nav{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;min-height:76px;gap:24px}
 .brand{display:flex;align-items:center;gap:12px;white-space:nowrap;justify-self:start}
-.logo{width:48px;height:48px;border-radius:50%;background:var(--tile);border:2px solid var(--accent);display:grid;place-items:center;font-size:22px;font-weight:800;color:var(--accent)}
+.nav>.brand{transform:translateX(-24px)}
+.logo{width:48px;height:48px;border-radius:50%;object-fit:cover;display:block;flex-shrink:0;border:2px solid var(--line);background:#fff}
 .brand b{display:block;font-size:22px;font-weight:800;line-height:1.1}
 .brand small{color:var(--muted);font-size:12px}
 .links{display:flex;align-items:center;gap:30px;font-size:14.5px;font-weight:500;color:var(--ink);white-space:nowrap}
@@ -43,12 +44,12 @@ header{background:var(--surface);border-bottom:1px solid var(--line);position:st
 .acts .btn{padding:10px 24px;border-radius:99px;font-size:14.5px}
 @media(max-width:1000px){
   .nav{display:flex;flex-wrap:wrap;gap:8px 16px;min-height:0;padding-top:12px}
-  .brand{margin-right:auto}
+  .brand{margin-right:auto;transform:translateX(-12px)}
   .links{order:3;flex-basis:100%;overflow-x:auto;gap:26px;padding-bottom:6px;scrollbar-width:none}
   .links::-webkit-scrollbar{display:none}
   .links .menu{display:none!important}
 }
-@media(max-width:520px){.brand small{display:none}.acts{gap:14px}.acts .btn{padding:9px 18px}}
+@media(max-width:520px){.nav>.brand{transform:none}.brand small{display:none}.acts{gap:14px}.acts .btn{padding:9px 18px}}
 
 /* hero */
 .hero{padding:78px 0 86px;background:radial-gradient(760px 360px at 8% 10%,color-mix(in srgb,var(--accent) 9%,transparent),transparent)}
@@ -85,7 +86,7 @@ header{background:var(--surface);border-bottom:1px solid var(--line);position:st
 @media(max-width:760px){.facts .wrap{grid-template-columns:1fr 1fr}}
 
 /* sections */
-section{padding:84px 0}
+#top > section{padding:84px 0}
 .alt{background:var(--pill);border-block:1px solid var(--line)}
 .head{max-width:660px;margin:0 auto 46px;text-align:center}
 .head h2{font-size:clamp(28px,4.2vw,42px);font-weight:800;letter-spacing:-.02em;line-height:1.15}
@@ -208,3 +209,152 @@ footer a:hover{color:var(--ink)}
 @media(max-width:1000px){.hgrid,.g2,.g3,.contact,.fg{grid-template-columns:1fr}.g4{grid-template-columns:1fr 1fr}.g5{grid-template-columns:repeat(3,1fr)}.hero{padding-top:48px}section{padding:58px 0}}
 @media(max-width:560px){.g4{grid-template-columns:1fr}.g5{grid-template-columns:1fr 1fr}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+
+/* ═══════════════════════════════════════════════════════════════════
+   Mobile / small-screen fixes — appended, never change desktop layout
+   ═══════════════════════════════════════════════════════════════════ */
+
+/* ── header nav ─────────────────────────────────────────────────── */
+
+/* Below 1000px the nav already flex-wraps. Make sure tap targets are
+   at least 44 px and the brand + acts row doesn't overflow. */
+@media (max-width: 1000px) {
+  .nav { padding: 10px 20px; }
+  /* acts row: keep buttons reachable */
+  .acts { gap: 10px; }
+  .acts .btn {
+    min-height: 44px;
+    padding: 0 18px;
+    font-size: 14px;
+    border-radius: 999px;
+  }
+  .acts button {
+    min-height: 44px;
+  }
+  /* hide the dropdown arrow for the Login button — just link on mobile */
+  .acts .dd .menu { left: auto; right: 0; transform: none; }
+}
+
+/* ── hero ───────────────────────────────────────────────────────── */
+
+@media (max-width: 680px) {
+  /* hero window mock takes too much space; hide it and let text breathe */
+  .win { display: none; }
+  .hgrid { grid-template-columns: 1fr; }
+  .hero { padding: 40px 0 48px; }
+  .hero h1 { font-size: clamp(32px, 9vw, 48px); }
+  .lead { font-size: 16px; }
+  /* CTA buttons — stack and fill width */
+  .cta {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .cta .btn {
+    min-height: 48px;
+    justify-content: center;
+    text-align: center;
+  }
+}
+
+@media (max-width: 400px) {
+  .hero h1 { font-size: 28px; }
+  .lead { font-size: 15px; }
+}
+
+/* ── section padding ────────────────────────────────────────────── */
+
+@media (max-width: 480px) {
+  #top > section { padding: 48px 0; }
+  .head { margin-bottom: 32px; }
+  .head h2 { font-size: clamp(22px, 6.5vw, 32px); }
+  .head p { font-size: 15px; }
+}
+
+/* ── document grid (.g5) ────────────────────────────────────────── */
+/* Already 1×1 at 560px; keep 2-col down to 400px then 1-col */
+@media (max-width: 400px) {
+  .g5 { grid-template-columns: 1fr; }
+}
+
+/* ── contact cards ──────────────────────────────────────────────── */
+/* Already collapses at 1000px; on small phones tighten padding */
+@media (max-width: 480px) {
+  .contact .card { padding: 18px; gap: 12px; }
+}
+
+/* ── summary / facts strip ──────────────────────────────────────── */
+@media (max-width: 480px) {
+  .facts .wrap {
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    padding-block: 28px;
+  }
+  .facts b { font-size: 24px; }
+}
+
+/* ── role cards (.role) ─────────────────────────────────────────── */
+@media (max-width: 480px) {
+  .role { padding: 22px 18px; }
+}
+
+/* ── final CTA box ──────────────────────────────────────────────── */
+@media (max-width: 480px) {
+  .final { padding: 44px 20px; border-radius: 18px; }
+  .final .btn {
+    min-height: 48px;
+    justify-content: center;
+    width: 100%;
+  }
+}
+
+/* ── footer ─────────────────────────────────────────────────────── */
+
+/* footer links and paragraphs — 44 px min tap height */
+footer a, footer p {
+  min-height: 44px;
+}
+
+@media (max-width: 480px) {
+  footer { padding: 36px 0 16px; }
+  .fg { gap: 24px; }
+  .copy { flex-direction: column; gap: 4px; font-size: 12px; }
+}
+
+/* ── FAQ details/summary ────────────────────────────────────────── */
+/* summary already has good padding; ensure tap target on small screens */
+@media (max-width: 480px) {
+  summary { font-size: 15px; min-height: 44px; align-items: center; }
+  details { padding: 14px 16px; }
+}
+
+/* ── verify box (.vbox) ─────────────────────────────────────────── */
+@media (max-width: 480px) {
+  .vbox {
+    padding: 24px 18px;
+    border-radius: 16px;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  /* VerifyForm — input + button stack vertically */
+  .vbox form {
+    flex-direction: column;
+  }
+  .vbox form input,
+  .vbox form .btn {
+    width: 100%;
+    min-height: 44px;
+    justify-content: center;
+  }
+}
+
+/* ── prevent any element from causing horizontal scroll ─────────── */
+/* Soft guard: catches overflow from fixed-width elements or long words */
+@media (max-width: 600px) {
+  body { overflow-x: hidden; }
+  .wrap { padding-left: 16px; padding-right: 16px; }
+  /* long words in cards / paragraphs shouldn't bust out */
+  .card p, .card li, .br, details p {
+    overflow-wrap: break-word;
+    word-break: break-word;
+  }
+}

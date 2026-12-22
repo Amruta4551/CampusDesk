@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1000" viewBox="0 0 1000 1000">
+  <title>Sample circular stamp, not valid</title>
+  <defs>
+    <path id="top-arc" d="M 90 500 A 410 410 0 0 1 910 500" />
+    <path id="bottom-arc" d="M 90 500 A 410 410 0 0 0 910 500" />
+  </defs>
+  <g fill="none" stroke="#35116f">
+    <circle cx="500" cy="500" r="494" stroke-width="8" />
+    <circle cx="500" cy="500" r="476" stroke-width="4" />
+    <circle cx="500" cy="500" r="330" stroke-width="6" />
+    <circle cx="500" cy="500" r="314" stroke-width="3" />
+  </g>
+  <g fill="#35116f" font-family="Georgia, 'Times New Roman', serif" font-weight="700" text-anchor="middle">
+    <text font-size="50" letter-spacing="1.2">
+      <textPath href="#top-arc" startOffset="50%">Sinhgad Technical Education Society</textPath>
+    </text>
+    <text font-size="45" letter-spacing="1">
+      <textPath href="#bottom-arc" startOffset="50%">Erandwane, Pune-4</textPath>
+    </text>
+    <text x="500" y="391" font-size="60">Regd. No.</text>
+    <text x="500" y="468" font-size="64">MAH/7199-93/</text>
+    <text x="500" y="542" font-size="55">Pune Dt. 6/7/93</text>
+    <text x="500" y="616" font-size="55">&amp; F-8282 (Pune)</text>
+    <text x="500" y="688" font-size="55">Dt. 12/8/93</text>
+  </g>
+  <g fill="#35116f" font-size="39" text-anchor="middle">
+    <text x="121" y="514">★</text>
+    <text x="879" y="514">★</text>
+  </g>
+</svg>

@@ -1,7 +1,7 @@
 // Shared presentation components. Data access goes through src/api only.
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
-import { X } from 'lucide-react'
+import { Eye, EyeOff, X } from 'lucide-react'
 import api from '../api'
 
 export const home = u => (u.role === 'student' ? '/dashboard' : '/office')
@@ -22,11 +22,11 @@ export function Protected({ roles, children }) {
   return children(user)
 }
 
-export function Header({ children }) {
+export function Header({ children, className = '' }) {
   return (
-    <div className="noprint sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-(--line) bg-(--surface) px-4 py-3">
-      <Link to="/" className="flex items-center gap-2 font-bold"><img src="/logo.png" alt="" className="h-9 w-9" />CampusDesk</Link>
-      <div className="flex items-center gap-3">{children}</div>
+    <div className={`noprint sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-(--line) bg-(--surface) px-4 py-3 ${className}`}>
+      <Link to="/" className="flex shrink-0 items-center gap-2 font-bold min-w-0 overflow-hidden"><img src="/logo.png" alt="" className="h-9 w-9 shrink-0" />CampusDesk</Link>
+      <div className="flex shrink-0 items-center gap-3">{children}</div>
     </div>
   )
 }
@@ -36,24 +36,58 @@ export function Modal({ title, onClose, children }) {
   useEffect(() => { ref.current.showModal() }, [])
   return (
     <dialog ref={ref} onClose={onClose} aria-label={title}>
-      <div className="mb-3 flex justify-between gap-3"><h2 className="text-xl font-bold">{title}</h2><button onClick={onClose} aria-label="Close"><X size={18} /></button></div>
+      <div className="mb-3 flex justify-between gap-3"><h2 className="text-xl font-bold">{title}</h2><button onClick={onClose} aria-label="Close" className="modal-close-btn"><X size={18} /></button></div>
       {children}
     </dialog>
   )
 }
 
 /** Form with labelled fields, native validation, busy and error states. */
-export function Form({ fields, submit, label, children }) {
+export function Form({ fields, submit, label, children, className = '' }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [visiblePasswords, setVisiblePasswords] = useState({})
+  const formId = useId()
   async function onSubmit(e) {
     e.preventDefault(); setBusy(true); setError('')
     try { await submit(Object.fromEntries(new FormData(e.currentTarget))) } catch (err) { setError(err.message) }
     setBusy(false)
   }
   return (
-    <form onSubmit={onSubmit} className="grid gap-3">
-      {fields.map(([name, text, props]) => <label key={name} className="grid gap-1 text-sm font-semibold">{text}<input name={name} required {...props} /></label>)}
+    <form onSubmit={onSubmit} className={`grid gap-3 ${className}`.trim()}>
+      {fields.map(([name, text, props = {}]) => {
+        const { options, ...inputProps } = props
+        if (inputProps.type === 'password') {
+          const id = `${formId}-${name}`
+          const visible = Boolean(visiblePasswords[name])
+          return (
+            <div key={name} className="grid gap-1 text-sm font-semibold">
+              <label htmlFor={id}>{text}</label>
+              <span className="form-password-field">
+                <input id={id} name={name} required={inputProps.required ?? true} {...inputProps} type={visible ? 'text' : 'password'} />
+                <button
+                  type="button"
+                  className="form-password-toggle"
+                  aria-label={visible ? 'Hide password' : 'Show password'}
+                  aria-pressed={visible}
+                  onClick={() => setVisiblePasswords(current => ({ ...current, [name]: !current[name] }))}
+                >
+                  {visible ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+                </button>
+              </span>
+            </div>
+          )
+        }
+        return (
+          <label key={name} className="grid gap-1 text-sm font-semibold">{text}
+            {options ? (
+              <select name={name} required={inputProps.required ?? true} {...inputProps}>
+                {options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+              </select>
+            ) : <input name={name} required={inputProps.required ?? true} {...inputProps} />}
+          </label>
+        )
+      })}
       {children}
       {error && <p role="alert" className="font-semibold text-(--red)">{error}</p>}
       <button className="btn p justify-center" disabled={busy}>{busy ? 'Please wait…' : label}</button>
