@@ -14,7 +14,7 @@ Requires Node.js 20.6 or newer.
    npm start
    ```
 
-3. If the backend is not at `http://localhost:3001`, create `frontend/.env` locally and set `VITE_API_URL` to its URL.
+3. In a second terminal, create `frontend/.env` locally and set `VITE_API_URL=http://localhost:3001`. Change the URL if the backend runs elsewhere.
 4. Start the frontend:
 
    ```sh
