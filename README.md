@@ -32,4 +32,4 @@ Demo logins: aarav@, staff@, hod@, principal@, admin@campusdesk.edu, password `d
 - Backend integration point: `frontend/src/api/index.js` (contract: `docs/API.md`)
 - Pages: `frontend/src/pages`, shared parts: `frontend/src/components`
 - Logo: `frontend/public/logo.png`. Replace placeholder contact details before publishing.
-- Hosting: set the host to serve `index.html` for all routes.
+- Hosting: Netlify is configured in `netlify.toml` to build `frontend/` and publish `dist/`; `frontend/public/_redirects` keeps client-side routes working on refresh. Other hosts must serve `index.html` for all routes.
