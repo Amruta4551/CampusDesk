@@ -296,7 +296,7 @@ export default function Console({ user }) {
             <section className="office-requests">
               <div className="office-requests-heading">
                 <h2>Document requests</h2>
-                {me.role === 'admin' && <button className="btn p" onClick={() => { setStaffRole('staff'); setModal({ type: 'addStaff' }) }}>Add staff member</button>}
+                {me.role === 'admin' && <button className="btn p" onClick={() => setModal({ type: 'addStaff' })}>Add staff member</button>}
               </div>
               <div className="office-controls">
                 <label className="office-search">
