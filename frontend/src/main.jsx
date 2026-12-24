@@ -21,9 +21,10 @@ createRoot(document.getElementById('root')).render(
       <Route path="/office" element={<Protected roles={['staff', 'hod', 'principal', 'admin']}>{u => <Console user={u} />}</Protected>} />
       <Route path="/certificate/:id" element={<Protected>{u => <Certificate user={u} />}</Protected>} />
       <Route path="/verify" element={<Verify />} />
-      {/* Staff password-setup link (from invitation email) — both casings */}
+      {/* Staff password-setup link (from invitation email) — all casings the backend may send */}
       <Route path="/createPassword" element={<CreatePassword />} />
       <Route path="/create-password" element={<CreatePassword />} />
+      <Route path="/signup/staff/create-password" element={<CreatePassword />} />
       {/* Password-reset link (from forgot-password email) — both casings */}
       <Route path="/resetPassword" element={<ResetPassword />} />
       <Route path="/reset-password" element={<ResetPassword />} />
