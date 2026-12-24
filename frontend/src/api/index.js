@@ -120,44 +120,34 @@ const api = {
   }),
 
   // ── document-request operations ──────────────────────────────────
+  // NOTE: These routes are NOT yet implemented in the backend.
+  // They return empty stubs so the frontend loads without errors.
+  // Replace each stub with a real req() call once the backend implements it.
 
-  // GET all requests visible to the caller (filtered by role server-side)
-  requests: () => req('GET', '/requests'),
-
-  // POST create a new document request (student only)
-  create: ({ type, purpose }) => req('POST', '/requests', { type, purpose }),
-
-  // POST advance a request by one stage (staff / admin)
-  advance: ref => req('POST', `/requests/${ref}/advance`),
-
-  // POST reject a request with a reason (staff / admin)
-  reject: ({ ref, reason }) => req('POST', `/requests/${ref}/reject`, { reason }),
-
-  // POST mark collected after OTP verification (staff / admin)
-  collect: ({ ref, otp }) => req('POST', `/requests/${ref}/collect`, { otp }),
+  requests:    () => Promise.resolve([]),
+  create:      ()  => Promise.resolve(null),
+  advance:     ()  => Promise.resolve(null),
+  reject:      ()  => Promise.resolve(null),
+  collect:     ()  => Promise.resolve(null),
 
   // ── user-management operations ───────────────────────────────────
+  // NOTE: Not yet implemented in the backend — returning empty stubs.
 
-  // GET all students (office roles)
-  students: () => req('GET', '/students'),
-
-  // POST approve a student at the caller's level
-  approve: prn => req('POST', `/students/${prn}/approve`),
-
-  // GET staff list (admin only)
-  staffList: () => req('GET', '/staff'),
-
-  // PATCH update the signed-in student's phone
-  updatePhone: ({ phone }) => req('PATCH', '/me', { phone }),
+  students:    ()  => Promise.resolve([]),
+  approve:     ()  => Promise.resolve(null),
+  staffList:   ()  => Promise.resolve([]),
+  updatePhone: ()  => Promise.resolve(null),
 
   // ── notifications ────────────────────────────────────────────────
+  // NOTE: Not yet implemented in the backend — returning empty stubs.
 
-  notifications: () => req('GET', '/notifications'),
-  readNotifications: () => req('POST', '/notifications/read'),
+  notifications:     () => Promise.resolve([]),
+  readNotifications: () => Promise.resolve(null),
 
   // ── public document verification ─────────────────────────────────
+  // NOTE: Not yet implemented in the backend — returning null stub.
 
-  verify: code => req('GET', `/verify/${encodeURIComponent(code.trim().toUpperCase())}`).catch(() => null),
+  verify: () => Promise.resolve(null),
 
   // ── AI assistant ─────────────────────────────────────────────────
   // Uses VITE_API_URL (the separate assistant server), not VITE_API_BASE_URL.
