@@ -17,6 +17,106 @@ const documentInfo = {
   'No-Dues': 'Clearance certificate',
 }
 
+/* ─── Add Staff modal ───────────────────────────────────────────────
+   Fetches departments + designations from GET /api/department/ when it
+   opens, so dropdowns are never hardcoded.
+   Sends: email, name, phone, designation, departmentId
+   Does NOT send: role (backend assigns "staff"), employeeId (not accepted)
+   On success the backend emails the new staff member a password-setup link.
+─────────────────────────────────────────────────────────────────── */
+function AddStaffModal({ onClose, onDone }) {
+  const [depts,       setDepts]       = useState([])
+  const [designations, setDesignations] = useState([])
+  const [loadErr,     setLoadErr]     = useState('')
+  const [submitErr,   setSubmitErr]   = useState('')
+  const [busy,        setBusy]        = useState(false)
+  const [success,     setSuccess]     = useState(false)
+
+  // Fetch departments + designations from real endpoint on open
+  useEffect(() => {
+    api.getDepartments()
+      .then(data => {
+        setDepts(Array.isArray(data?.departments) ? data.departments : [])
+        setDesignations(Array.isArray(data?.designations) ? data.designations : [])
+      })
+      .catch(err => setLoadErr(err.message || 'Could not load department data.'))
+  }, [])
+
+  async function handleSubmit(e) {
+    e.preventDefault()
+    setBusy(true); setSubmitErr('')
+    const data = Object.fromEntries(new FormData(e.currentTarget))
+    try {
+      await api.addStaff(data)
+      setSuccess(true)
+    } catch (err) {
+      setSubmitErr(err.message)
+    }
+    setBusy(false)
+  }
+
+  return (
+    <Modal title="Add staff member" onClose={onClose}>
+      {success ? (
+        <div className="grid gap-3">
+          <p role="status" className="font-semibold text-(--ok)">
+            Staff member added. An invitation email has been sent with a link to set their password.
+          </p>
+          <button className="btn p justify-center" onClick={onDone}>Done</button>
+        </div>
+      ) : (
+        <form onSubmit={handleSubmit} className="grid gap-3" noValidate>
+          {loadErr && <p role="alert" className="font-semibold text-(--red)">{loadErr}</p>}
+
+          {/* name */}
+          <label className="grid gap-1 text-sm font-semibold">Full name
+            <input name="name" required autoComplete="name" />
+          </label>
+
+          {/* email */}
+          <label className="grid gap-1 text-sm font-semibold">College email
+            <input name="email" type="email" required autoComplete="email" />
+          </label>
+
+          {/* phone */}
+          <label className="grid gap-1 text-sm font-semibold">Mobile number
+            <input name="phone" type="tel" inputMode="numeric" pattern="[0-9]{10}" maxLength={10}
+              title="Enter exactly 10 digits" required />
+          </label>
+
+          {/* designation — from /department/ response, never hardcoded */}
+          <label className="grid gap-1 text-sm font-semibold">Designation
+            <select name="designation" required defaultValue="">
+              <option value="" disabled>Select designation…</option>
+              {designations.map(d => (
+                <option key={d.value ?? d} value={d.value ?? d}>{d.label ?? d}</option>
+              ))}
+            </select>
+          </label>
+
+          {/* departmentId — from /department/ response */}
+          <label className="grid gap-1 text-sm font-semibold">Department
+            <select name="departmentId" required defaultValue="">
+              <option value="" disabled>Select department…</option>
+              {depts.map(d => (
+                <option key={d._id ?? d.id ?? d} value={d._id ?? d.id ?? d}>
+                  {d.name ?? d}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          {submitErr && <p role="alert" className="font-semibold text-(--red)">{submitErr}</p>}
+
+          <button className="btn p justify-center" disabled={busy || !!loadErr}>
+            {busy ? 'Please wait…' : 'Add staff member'}
+          </button>
+        </form>
+      )}
+    </Modal>
+  )
+}
+
 export default function Console({ user }) {
   const student = user.role === 'student'
   const go = useNavigate()
@@ -25,7 +125,6 @@ export default function Console({ user }) {
   const [modal, setModal] = useState(null)
   const [toast, setToast] = useState('')
   const [profileMenu, setProfileMenu] = useState(false)
-  const [staffRole, setStaffRole] = useState('staff')
   const profileMenuRef = useRef(null)
   useEffect(() => {
     if (!profileMenu) return undefined
@@ -44,7 +143,6 @@ export default function Console({ user }) {
   }, [profileMenu])
   const today = new Date()
   today.setMinutes(today.getMinutes() - today.getTimezoneOffset())
-  const todayDate = today.toISOString().slice(0, 10)
   const q = useAsync(async () => ({
     requests: await api.requests(),
     me: await api.session(),
@@ -244,17 +342,9 @@ export default function Console({ user }) {
       {modal?.type === 'apply' && <Modal title={'Apply for ' + modal.doc} onClose={close}><p className="mb-3">Usually ready in {modal.days} working days.</p><Form label="Send request" fields={[['purpose', 'Purpose', { minLength: 3, defaultValue: modal.prefillPurpose ?? '' }]]} submit={async d => { await api.create({ type: modal.doc, ...d }); await done('Request sent') }} /></Modal>}
       {modal?.type === 'reject' && <Modal title={'Reject ' + modal.r.ref} onClose={close}><Form label="Reject request" fields={[['reason', 'Reason the student will see', { minLength: 3 }]]} submit={async d => { await api.reject({ ref: modal.r.ref, ...d }); await done('Request rejected') }} /></Modal>}
       {modal?.type === 'collect' && <Modal title="Verify pickup OTP" onClose={close}><p className="mb-3">{modal.r.type} for {modal.r.name}. Ask the student for the code.</p><OtpBoxes submit={async otp => { await api.collect({ ref: modal.r.ref, otp }); await done('Marked as collected') }} /></Modal>}
-      {modal?.type === 'addStaff' && me.role === 'admin' && <Modal title="Add staff member" onClose={close}>
-        <Form label="Add staff member" fields={[
-          ['name', 'Full name', { autoComplete: 'name' }],
-          ['employeeId', 'Employee ID', { pattern: '[A-Za-z0-9]+', title: 'Use letters and numbers only' }],
-          ['email', 'College email', { type: 'email', autoComplete: 'email' }],
-          ['role', 'Role', { options: [{ value: 'staff', label: 'Staff' }, { value: 'hod', label: 'HOD' }, { value: 'principal', label: 'Principal' }], defaultValue: staffRole, onChange: e => setStaffRole(e.target.value) }],
-          ['department', 'Department', { required: staffRole !== 'principal' }],
-          ['phone', 'Mobile number', { type: 'tel', inputMode: 'numeric', pattern: '[0-9]{10}', maxLength: 10, title: 'Enter exactly 10 digits' }],
-          ['dateOfJoining', 'Date of joining', { type: 'date', max: todayDate, required: false }],
-        ]} submit={async d => { await api.addStaff(d); await done('Staff member added successfully') }} />
-      </Modal>}
+      {modal?.type === 'addStaff' && me.role === 'admin' && (
+        <AddStaffModal onClose={close} onDone={async () => { await done('Staff member added successfully') }} />
+      )}
       {modal?.type === 'phone' && <Modal title="Edit profile" onClose={close}><Form label="Save profile" fields={[['phone', 'Phone', { type: 'tel', pattern: '[+0-9 ]{10,16}', defaultValue: me.phone }]]} submit={async d => { await api.updatePhone(d); await done('Phone saved') }} /></Modal>}
       {modal?.type === 'details' && <Modal title={modal.r.type} onClose={close}><p>{modal.r.ref}, requested {modal.r.date}</p><p>Status: <b>{status(modal.r)}</b></p><p>Purpose: {modal.r.purpose}</p>{modal.r.otp && <p>OTP: <b>{modal.r.otp}</b></p>}</Modal>}
       {modal?.type === 'notes' && <Modal title="Notifications" onClose={close}>{notes.length ? notes.map((n, i) => <p key={i} className="border-b border-(--line) py-2">{n.text}</p>) : <p>Nothing new yet.</p>}</Modal>}

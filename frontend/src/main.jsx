@@ -7,6 +7,8 @@ import Landing from './pages/Landing'
 import Auth from './pages/Auth'
 import Console from './pages/Console'
 import { Certificate, Verify } from './pages/Documents'
+import ResetPassword from './pages/ResetPassword'
+import CreatePassword from './pages/CreatePassword'
 import { Protected } from './components/ui'
 import Assistant from './components/Assistant'
 
@@ -19,6 +21,10 @@ createRoot(document.getElementById('root')).render(
       <Route path="/office" element={<Protected roles={['staff', 'hod', 'principal', 'admin']}>{u => <Console user={u} />}</Protected>} />
       <Route path="/certificate/:id" element={<Protected>{u => <Certificate user={u} />}</Protected>} />
       <Route path="/verify" element={<Verify />} />
+      {/* Staff password-setup link (from invitation email) */}
+      <Route path="/createPassword" element={<CreatePassword />} />
+      {/* Password-reset link (from forgot-password email) */}
+      <Route path="/resetPassword" element={<ResetPassword />} />
       <Route path="*" element={<Landing />} />
     </Routes>
     <Assistant />
