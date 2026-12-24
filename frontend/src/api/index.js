@@ -3,7 +3,7 @@
 // All functions are async and throw new Error(human message) on failure.
 // Field shapes match the README_backend.md spec exactly.
 
-const BASE = (import.meta.env.VITE_API_BASE_URL || 'https://campusdesk-seven.vercel.app/api').replace(/\/+$/, '')
+const BASE = '/api'
 
 // ── constants the UI reads directly (unchanged from mock) ───────────
 export const TYPES  = { Bonafide: 2, Transcript: 7, 'ID Card Reissue': 5, 'Fee Receipt Copy': 1, 'No-Dues': 3 }
@@ -44,6 +44,27 @@ async function req(method, path, body) {
   return json?.data !== undefined ? json.data : json
 }
 
+// ── normalise the user object from the backend ──────────────────────
+// The backend returns { data: { name, role, email, studentProfile, staffProfile, ... } }
+// Profile sub-objects may contain name. We flatten to a consistent shape
+// so the rest of the frontend can always read user.name and user.role directly.
+function normaliseUser(raw) {
+  if (!raw) return null
+  const profile = raw.studentProfile || raw.staffProfile || raw.profile || {}
+  return {
+    ...raw,
+    name:  raw.name  || profile.name  || raw.email || 'User',
+    role:  raw.role  || 'student',
+    email: raw.email || '',
+    prn:   raw.prn   || profile.prn   || '',
+    phone: raw.phone || profile.phone || '',
+    branch: raw.branch || profile.department?.name || profile.departmentId || '',
+    year:   raw.year   || (profile.currentYear ? String(profile.currentYear) : ''),
+    div:    raw.div    || '',
+    approved: raw.approved ?? (profile.isActive ? 3 : 0),
+  }
+}
+
 // ── home route helper (used by Auth and Protected) ──────────────────
 export const home = u => (u?.role === 'student' ? '/dashboard' : '/office')
 
@@ -54,12 +75,11 @@ const api = {
   ROLES,
 
   // 5.5 — restore session on page load / refresh
-  session: () => req('GET', '/auth/me').catch(() => null),
+  session: () => req('GET', '/auth/me').then(normaliseUser).catch(() => null),
 
   // 5.4 — sign in (students, staff, admin)
-  // Backend: POST /api/auth/signin  body: { email, password }
   login: ({ email, password }) =>
-    req('POST', '/auth/signin', { email: email.trim().toLowerCase(), password }),
+    req('POST', '/auth/signin', { email: email.trim().toLowerCase(), password }).then(normaliseUser),
 
   // 5.1 — student self-registration
   // Backend: POST /api/auth/signup/student
