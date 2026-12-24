@@ -36,8 +36,13 @@ function AddStaffModal({ onClose, onDone }) {
   useEffect(() => {
     api.getDepartments()
       .then(data => {
-        setDepts(Array.isArray(data?.departments) ? data.departments : [])
-        setDesignations(Array.isArray(data?.designations) ? data.designations : [])
+        // Backend returns { data: { departments, designations } }
+        // req() unwraps one level, so data = { departments, designations }
+        // Handle both shapes defensively
+        const deptList = data?.departments ?? data?.data?.departments ?? []
+        const desList  = data?.designations ?? data?.data?.designations ?? []
+        setDepts(Array.isArray(deptList) ? deptList : [])
+        setDesignations(Array.isArray(desList) ? desList : [])
       })
       .catch(err => setLoadErr(err.message || 'Could not load department data.'))
   }, [])
