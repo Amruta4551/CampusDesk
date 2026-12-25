@@ -1,8 +1,28 @@
 // Generated from the supplied landing page design
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { VerifyForm } from '../components/ui'
 
 export default function Landing() {
+  const [loginOpen, setLoginOpen] = useState(false)
+  const loginRef = useRef(null)
+
+  useEffect(() => {
+    if (!loginOpen) return
+    const onPointerDown = (e) => {
+      if (loginRef.current && !loginRef.current.contains(e.target)) setLoginOpen(false)
+    }
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setLoginOpen(false)
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [loginOpen])
+
   return (<>
 <svg width="0" height="0" style={{position:'absolute'}} aria-hidden="true">
 <defs>
@@ -55,10 +75,11 @@ export default function Landing() {
       <a href="#contact">Contact</a>
     </nav>
     <div className="acts">
-      <div className="dd"><button type="button" aria-haspopup="true">Login<svg className="i"><use href="#chev"/></svg></button>
+      <div className={`dd${loginOpen ? ' open' : ''}`} ref={loginRef}>
+        <button type="button" aria-haspopup="true" aria-expanded={loginOpen} onClick={() => setLoginOpen(o => !o)}>Login<svg className="i"><use href="#chev"/></svg></button>
         <div className="menu">
-          <Link to="/login"><svg className="i"><use href="#cap"/></svg>Student Login</Link>
-          <Link to="/login"><svg className="i"><use href="#shield"/></svg>Admin Login</Link>
+          <Link to="/login" onClick={() => setLoginOpen(false)}><svg className="i"><use href="#cap"/></svg>Student Login</Link>
+          <Link to="/login" onClick={() => setLoginOpen(false)}><svg className="i"><use href="#shield"/></svg>Admin Login</Link>
         </div>
       </div>
       <Link className="btn p" to="/login?signup">Sign Up</Link>

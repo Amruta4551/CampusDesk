@@ -35,7 +35,7 @@ header{background:var(--surface);border-bottom:1px solid var(--line);position:st
 .dd{position:relative}
 .dd .i{width:14px;height:14px}
 .menu{display:none;position:absolute;top:100%;left:50%;transform:translateX(-50%);min-width:230px;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:0 20px 40px -20px rgba(59,36,26,.5);padding:8px;z-index:30}
-.dd:hover .menu,.dd:focus-within .menu{display:block}
+.dd:hover .menu,.dd.open .menu{display:block}
 .menu a{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;font-size:14.5px;font-weight:500;color:var(--ink)}
 .menu a:hover{background:var(--pill)}
 .menu a .i{width:18px;height:18px;color:var(--accent)}
@@ -232,7 +232,8 @@ footer a:hover{color:var(--ink)}
     min-height: 44px;
   }
   /* hide the dropdown arrow for the Login button — just link on mobile */
-  .acts .dd .menu { left: auto; right: 0; transform: none; }
+  /* keep the Login dropdown fully on-screen and above page content */
+  .acts .dd .menu { left: auto; right: 0; transform: none; max-width: calc(100vw - 32px); }
 }
 
 /* ── hero ───────────────────────────────────────────────────────── */
