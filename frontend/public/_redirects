@@ -1,1 +1,2 @@
+/api/* https://campusdesk-seven.vercel.app/api/:splat 200!
 /* /index.html 200
