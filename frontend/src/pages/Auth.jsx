@@ -53,7 +53,18 @@ function TextField({ id, name, label, type = 'text', autoComplete, required = tr
   )
 }
 
-function SelectField({ id, name, label, options = [], required = true, error, ...rest }) {
+function SelectField({
+  id,
+  name,
+  label,
+  options = [],
+  required = true,
+  placeholder = 'Select…',
+  loading = false,
+  error,
+  ...rest
+}) {
+  const errorId = error ? `${id}-error` : undefined
   return (
     <div className="auth-field-wrap">
       <label htmlFor={id} className="auth-field-label">{label}</label>
@@ -62,17 +73,21 @@ function SelectField({ id, name, label, options = [], required = true, error, ..
         name={name}
         required={required}
         className={`auth-input${error ? ' auth-input--err' : ''}`}
+        aria-invalid={Boolean(error)}
+        aria-describedby={errorId}
         defaultValue=""
         {...rest}
       >
-        <option value="" disabled>Select…</option>
+        <option value="" disabled>
+          {loading ? `Loading ${label.toLowerCase()}…` : placeholder}
+        </option>
         {options.map(o => (
           <option key={o.value ?? o} value={o.value ?? o}>
             {o.label ?? o}
           </option>
         ))}
       </select>
-      {error && <span className="auth-field-error" role="alert">{error}</span>}
+      {error && <span id={errorId} className="auth-field-error" role="alert">{error}</span>}
     </div>
   )
 }
@@ -234,19 +249,38 @@ function SignupForm() {
   const formId             = useId()
   const [error,  setError] = useState('')
   const [busy,   setBusy]  = useState(false)
-  const [depts,  setDepts] = useState([])      // { _id, name } objects from /department/
+  const [depts,  setDepts] = useState([])
+  const [departmentsLoading, setDepartmentsLoading] = useState(true)
+  const [departmentLoadError, setDepartmentLoadError] = useState('')
+  const [departmentLoadAttempt, setDepartmentLoadAttempt] = useState(0)
   const go = useNavigate()
 
   // Fetch departments as soon as the signup tab mounts
   useEffect(() => {
+    let active = true
+    setDepartmentsLoading(true)
+    setDepartmentLoadError('')
+    setDepts([])
+
     api.getDepartments()
-      .then(data => {
-        // data = { departments: [...], designations: [...] }
-        const list = Array.isArray(data?.departments) ? data.departments : []
-        setDepts(list)
+      .then(({ departments }) => {
+        if (!active) return
+        if (!departments.length) {
+          throw new Error('No departments are configured. Please contact the college office.')
+        }
+        setDepts(departments)
       })
-      .catch(() => setDepts([]))
-  }, [])
+      .catch(err => {
+        if (!active) return
+        setDepts([])
+        setDepartmentLoadError(err.message || 'Could not load departments.')
+      })
+      .finally(() => {
+        if (active) setDepartmentsLoading(false)
+      })
+
+    return () => { active = false }
+  }, [departmentLoadAttempt])
 
   async function handleSubmit(e) {
     e.preventDefault()
@@ -300,7 +334,21 @@ function SignupForm() {
         name="departmentId"
         label="Department"
         options={depts.map(d => ({ value: d._id ?? d.id ?? d, label: d.name ?? d }))}
+        placeholder={departmentLoadError ? 'Departments unavailable' : 'Select department…'}
+        loading={departmentsLoading}
+        error={departmentLoadError}
+        disabled={departmentsLoading || Boolean(departmentLoadError) || !depts.length}
       />
+      {departmentLoadError && (
+        <button
+          type="button"
+          className="auth-back-link"
+          onClick={() => setDepartmentLoadAttempt(attempt => attempt + 1)}
+          disabled={departmentsLoading}
+        >
+          Retry loading departments
+        </button>
+      )}
 
       {/* Academic year fields — sent as numbers to the backend */}
       <TextField id={`${formId}-currentYear`}   name="currentYear"   label="Current year (e.g. 3)"
@@ -315,7 +363,11 @@ function SignupForm() {
 
       {error && error !== '__success__' && <p role="alert" className="auth-form-error">{error}</p>}
 
-      <button type="submit" className="auth-btn-primary" disabled={busy}>
+      <button
+        type="submit"
+        className="auth-btn-primary"
+        disabled={busy || departmentsLoading || Boolean(departmentLoadError) || !depts.length}
+      >
         {busy ? 'Please wait…' : 'Create account'}
       </button>
     </form>

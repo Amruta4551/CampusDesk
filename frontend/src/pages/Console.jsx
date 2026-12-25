@@ -31,21 +31,38 @@ function AddStaffModal({ onClose, onDone }) {
   const [submitErr,   setSubmitErr]   = useState('')
   const [busy,        setBusy]        = useState(false)
   const [success,     setSuccess]     = useState(false)
+  const [loadingOptions, setLoadingOptions] = useState(true)
+  const [loadAttempt, setLoadAttempt] = useState(0)
 
   // Fetch departments + designations from real endpoint on open
   useEffect(() => {
+    let active = true
+    setLoadingOptions(true)
+    setLoadErr('')
+    setDepts([])
+    setDesignations([])
+
     api.getDepartments()
-      .then(data => {
-        // Backend returns { data: { departments, designations } }
-        // req() unwraps one level, so data = { departments, designations }
-        // Handle both shapes defensively
-        const deptList = data?.departments ?? data?.data?.departments ?? []
-        const desList  = data?.designations ?? data?.data?.designations ?? []
-        setDepts(Array.isArray(deptList) ? deptList : [])
-        setDesignations(Array.isArray(desList) ? desList : [])
+      .then(({ departments, designations }) => {
+        if (!active) return
+        if (!departments.length || !designations.length) {
+          throw new Error('Departments or designations are not configured. Please contact the college office.')
+        }
+        setDepts(departments)
+        setDesignations(designations)
       })
-      .catch(err => setLoadErr(err.message || 'Could not load department data.'))
-  }, [])
+      .catch(err => {
+        if (!active) return
+        setDepts([])
+        setDesignations([])
+        setLoadErr(err.message || 'Could not load department data.')
+      })
+      .finally(() => {
+        if (active) setLoadingOptions(false)
+      })
+
+    return () => { active = false }
+  }, [loadAttempt])
 
   async function handleSubmit(e) {
     e.preventDefault()
@@ -72,6 +89,16 @@ function AddStaffModal({ onClose, onDone }) {
       ) : (
         <form onSubmit={handleSubmit} className="grid gap-3" noValidate>
           {loadErr && <p role="alert" className="font-semibold text-(--red)">{loadErr}</p>}
+          {loadErr && (
+            <button
+              type="button"
+              className="btn p justify-center"
+              onClick={() => setLoadAttempt(attempt => attempt + 1)}
+              disabled={loadingOptions}
+            >
+              Retry loading options
+            </button>
+          )}
 
           {/* name */}
           <label className="grid gap-1 text-sm font-semibold">Full name
@@ -91,8 +118,11 @@ function AddStaffModal({ onClose, onDone }) {
 
           {/* designation — from /department/ response, never hardcoded */}
           <label className="grid gap-1 text-sm font-semibold">Designation
-            <select name="designation" required defaultValue="">
-              <option value="" disabled>Select designation…</option>
+            <select name="designation" required defaultValue=""
+              disabled={loadingOptions || Boolean(loadErr) || !designations.length}>
+              <option value="" disabled>
+                {loadingOptions ? 'Loading designations…' : loadErr ? 'Designations unavailable' : 'Select designation…'}
+              </option>
               {designations.map(d => (
                 <option key={d.value ?? d} value={d.value ?? d}>{d.label ?? d}</option>
               ))}
@@ -101,8 +131,11 @@ function AddStaffModal({ onClose, onDone }) {
 
           {/* departmentId — from /department/ response */}
           <label className="grid gap-1 text-sm font-semibold">Department
-            <select name="departmentId" required defaultValue="">
-              <option value="" disabled>Select department…</option>
+            <select name="departmentId" required defaultValue=""
+              disabled={loadingOptions || Boolean(loadErr) || !depts.length}>
+              <option value="" disabled>
+                {loadingOptions ? 'Loading departments…' : loadErr ? 'Departments unavailable' : 'Select department…'}
+              </option>
               {depts.map(d => (
                 <option key={d._id ?? d.id ?? d} value={d._id ?? d.id ?? d}>
                   {d.name ?? d}
@@ -113,7 +146,8 @@ function AddStaffModal({ onClose, onDone }) {
 
           {submitErr && <p role="alert" className="font-semibold text-(--red)">{submitErr}</p>}
 
-          <button className="btn p justify-center" disabled={busy || !!loadErr}>
+          <button className="btn p justify-center"
+            disabled={busy || loadingOptions || Boolean(loadErr) || !depts.length || !designations.length}>
             {busy ? 'Please wait…' : 'Add staff member'}
           </button>
         </form>

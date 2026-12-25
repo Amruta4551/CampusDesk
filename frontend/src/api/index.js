@@ -121,10 +121,17 @@ const api = {
     req('POST', '/auth/staff/create-password', { token, password, confirmPassword }),
 
   // 4 — fetch departments + designations for the Add Staff form
-  // Backend: GET /api/department/
+  // Backend: GET /api/department
   // Returns: { departments: [...], designations: [...] }
   // The frontend must NOT hardcode designations; use this response.
-  getDepartments: () => req('GET', '/department/'),
+  getDepartments: async () => {
+    const response = await req('GET', '/department')
+    const data = response?.data ?? response
+    if (!Array.isArray(data?.departments) || !Array.isArray(data?.designations)) {
+      throw new Error('The department service returned an unexpected response.')
+    }
+    return { departments: data.departments, designations: data.designations }
+  },
 
   // 5.2 — admin creates a staff account (sends invitation email)
   // Backend: POST /api/auth/signup/staff
