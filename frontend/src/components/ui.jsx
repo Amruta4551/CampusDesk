@@ -45,7 +45,7 @@ export function Modal({ title, onClose, children, className = '' }) {
       className={className}
       aria-label={title}
     >
-      <div className="mb-3 flex justify-between gap-3"><h2 className="text-xl font-bold">{title}</h2><button onClick={onClose} aria-label="Close" className="modal-close-btn"><X size={18} /></button></div>
+      <div className="mb-3 flex justify-between gap-3"><h2 className="text-xl font-bold">{title}</h2><button type="button" onClick={onClose} aria-label="Close" className="modal-close-btn"><X size={18} /></button></div>
       {children}
     </dialog>
   )

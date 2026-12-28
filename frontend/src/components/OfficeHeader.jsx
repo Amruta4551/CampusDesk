@@ -28,12 +28,12 @@ export default function OfficeHeader({ user }) {
   return (
     <Header className="office-header">
       <div className="office-profile-menu" ref={profileMenuRef}>
-        <button className="office-profile-trigger" aria-expanded={profileMenu} onClick={() => setProfileMenu(open => !open)}>
+        <button className="office-profile-trigger" type="button" aria-expanded={profileMenu} onClick={() => setProfileMenu(open => !open)}>
           <span>{user.name.trim().charAt(0).toUpperCase()}</span><ChevronDown size={16} />
         </button>
         {profileMenu && <div className="office-profile-dropdown">
           <b>{user.name}</b>
-          <button onClick={async () => { setProfileMenu(false); await api.logout(); go('/') }}><LogOut size={14} /> Log out</button>
+          <button type="button" onClick={async () => { setProfileMenu(false); await api.logout(); go('/') }}><LogOut size={14} /> Log out</button>
         </div>}
       </div>
     </Header>

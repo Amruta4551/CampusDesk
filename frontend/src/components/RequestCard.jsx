@@ -26,12 +26,12 @@ export default function RequestCard({ r, user, act }) {
       {r.reason && <p className="mb-3 rounded-lg bg-red-50 p-2 text-sm text-(--red)"><span className="font-semibold">Rejection reason:</span> {r.reason}</p>}
       <div className="flex flex-wrap items-center gap-2">
         {r.otp && <span className="flex items-center gap-1 rounded-lg border-2 border-dashed border-(--teal) px-3 py-1 font-bold tracking-widest text-(--teal)"><KeyRound size={16} />{r.otp}</span>}
-        {office && (r.stage === 0 || r.stage === 1) && <button className="btn p sm office-request-primary" onClick={() => act('advance', r)}>{r.stage ? 'Mark ready for pickup' : 'Start processing'}<ArrowRight size={14} /></button>}
-        {office && r.stage === 2 && <button className="btn p sm office-request-primary office-request-verify" onClick={() => act('collect', r)}>Verify OTP and hand over<ArrowRight size={14} /></button>}
-        {office && r.stage >= 0 && r.stage < 3 && <button className="btn g sm office-request-reject" onClick={() => act('reject', r)}><Ban size={14} />Reject</button>}
+        {office && (r.stage === 0 || r.stage === 1) && <button className="btn p sm office-request-primary" type="button" onClick={() => act('advance', r)}>{r.stage ? 'Mark ready for pickup' : 'Start processing'}<ArrowRight size={14} /></button>}
+        {office && r.stage === 2 && <button className="btn p sm office-request-primary office-request-verify" type="button" onClick={() => act('collect', r)}>Verify OTP and hand over<ArrowRight size={14} /></button>}
+        {office && r.stage >= 0 && r.stage < 3 && <button className="btn g sm office-request-reject" type="button" onClick={() => act('reject', r)}><Ban size={14} />Reject</button>}
         {r.stage >= 2 && <CertificateViewer />}
-        {!office && r.stage < 0 && <button className="btn p sm" onClick={() => act('apply-again', r)}>Apply again</button>}
-        <button className="btn g sm" onClick={() => act('details', r)}>View details</button>
+        {!office && r.stage < 0 && <button className="btn p sm" type="button" onClick={() => act('apply-again', r)}>Apply again</button>}
+        <button className="btn g sm" type="button" onClick={() => act('details', r)}>View details</button>
       </div>
     </article>
   )

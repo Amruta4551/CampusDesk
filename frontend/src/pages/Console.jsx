@@ -216,7 +216,7 @@ function AddStaffModal({ onClose, onDone, onStaffAdded }) {
           <p role="status" className="font-semibold text-(--ok)">
             Staff member added. An invitation email has been sent with a link to set their password.
           </p>
-          <button className="btn p justify-center" onClick={onDone}>Done</button>
+          <button className="btn p justify-center" type="button" onClick={onDone}>Done</button>
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="grid gap-3" noValidate>
@@ -385,7 +385,6 @@ export function AdminSectionContent({ initialTab = 'departments' }) {
   const [staffHasLoaded, setStaffHasLoaded] = useState(false)
   const [studentsHaveLoaded, setStudentsHaveLoaded] = useState(false)
   const [showAddStaff, setShowAddStaff] = useState(false)
-  const staffStatusInFlight = useRef(new Set())
   const departmentOptionsLoaded = useRef(false)
   const [students, setStudents] = useState([])
   const [search, setSearch] = useState(() => searchParams.get('q') || '')
@@ -424,8 +423,29 @@ export function AdminSectionContent({ initialTab = 'departments' }) {
   const addStaffButtonRef = useRef(null)
   const [staffDetails, setStaffDetails] = useState(null)
   const [studentDetails, setStudentDetails] = useState(null)
-  const [studentStatusConfirmation, setStudentStatusConfirmation] = useState(null)
   const [busy, setBusy] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
+  const [rowBusy, setRowBusy] = useState({})
+  const rowBusyRef = useRef(new Set())
+  const rowKey = (type, action, id) => `${type}:${action}:${id}`
+  const rowBusyFor = (type, action, id) => Boolean(rowBusy[rowKey(type, action, id)])
+  async function runRowAction(type, action, id, task) {
+    const key = rowKey(type, action, id)
+    if (rowBusyRef.current.has(key)) return undefined
+    rowBusyRef.current.add(key)
+    setRowBusy(current => ({ ...current, [key]: true }))
+    try {
+      return await task()
+    } finally {
+      rowBusyRef.current.delete(key)
+      setRowBusy(current => {
+        if (!current[key]) return current
+        const next = { ...current }
+        delete next[key]
+        return next
+      })
+    }
+  }
 
   async function loadDepartmentOptions(force = false) {
     if (departmentOptionsLoaded.current && !force) return
@@ -495,8 +515,9 @@ export function AdminSectionContent({ initialTab = 'departments' }) {
     }
   }
 
-  async function load(requestedPage = page, refreshDepartments = false) {
-    setLoading(true)
+  async function load(requestedPage = page, refreshDepartments = false, silent = false) {
+    if (silent) setRefreshing(true)
+    else setLoading(true)
     setError('')
     setDepartmentLoadFailed(false)
     try {
@@ -547,7 +568,8 @@ export function AdminSectionContent({ initialTab = 'departments' }) {
       setDepartmentLoadFailed(tab === 'departments')
       if (tab === 'students') showError('Failed to fetch students.')
     } finally {
-      setLoading(false)
+      if (silent) setRefreshing(false)
+      else setLoading(false)
     }
   }
 
@@ -714,7 +736,7 @@ export function AdminSectionContent({ initialTab = 'departments' }) {
   }
 
   async function refreshStaffAfterAdd() {
-    await load(page)
+    await load(page, false, true)
   }
 
   async function submitDepartment(e) {
@@ -741,7 +763,7 @@ export function AdminSectionContent({ initialTab = 'departments' }) {
         await api.createDepartment(fields)
       }
       closeDepartmentForm(false, true)
-      await load()
+      await load(page, false, true)
       showSuccess(isUpdate ? 'Department updated successfully.' : 'Department added.')
       requestAnimationFrame(focusDepartmentFormTrigger)
     } catch (err) {
@@ -751,144 +773,137 @@ export function AdminSectionContent({ initialTab = 'departments' }) {
     }
   }
 
-  async function editDepartment(departmentId, event) {
+  function editDepartment(departmentId, event) {
     departmentFormTriggerRef.current = event.currentTarget
-    setBusy(true)
-    setError('')
-    try {
-      const department = await api.getDepartment(departmentId)
-      setDepartmentEditId(department._id ?? departmentId)
-      const values = { name: department.name ?? '', code: department.code ?? '' }
-      setDepartmentForm(values)
-      setDepartmentInitialForm(values)
-      setDepartmentFieldErrors({})
-      setDepartmentSubmitError('')
-      setShowDepartmentForm(true)
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function setDepartmentStatus(department, isActive) {
-    setBusy(true)
-    setError('')
-    try {
-      const departmentId = department._id ?? department.id
-      await api.updateDepartment(departmentId, { activityStatus: isActive })
-      departmentDetailsCacheRef.current.delete(departmentId)
-      await load()
-      if (isActive) showSuccess('Department activated successfully.')
-      else showSuccess('Department deactivated successfully.')
-    } catch (err) {
-      setError(err.message)
-      showError(err.message || 'Department status update failed.')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function editStaff(staffProfileId) {
-    if (busy) return
-    setBusy(true)
-    setError('')
-    try {
-      const staff = await api.getStaff(staffProfileId)
-      if (!staff) throw new Error('Staff member not found.')
-      const values = {
-        name: staff.name ?? '',
-        email: staff.email ?? '',
-        phone: staff.phone ?? '',
-        departmentId: staff.departmentId ?? '',
-        designation: staff.designation ?? '',
+    return runRowAction('dept', 'edit', departmentId, async () => {
+      setError('')
+      try {
+        const department = await api.getDepartment(departmentId)
+        setDepartmentEditId(department._id ?? departmentId)
+        const values = { name: department.name ?? '', code: department.code ?? '' }
+        setDepartmentForm(values)
+        setDepartmentInitialForm(values)
+        setDepartmentFieldErrors({})
+        setDepartmentSubmitError('')
+        setShowDepartmentForm(true)
+      } catch (err) {
+        setError(err.message)
       }
-      setEditInitialValues(values)
-      setEditForm(values)
-      setEditFieldErrors({})
-      setEditSubmitError('')
-      setEditProfile({ type: 'staff', item: staff })
-    } catch (err) {
-      setError(err.message)
-      showError(
-        err.message?.toLowerCase().includes('not found')
-          ? 'Staff member not found.'
-          : 'Failed to fetch staff details. Please try again.'
-      )
-    } finally {
-      setBusy(false)
-    }
+    })
   }
 
-  async function viewStaff(staffProfileId, event) {
-    if (busy) return
+  function setDepartmentStatus(department, isActive) {
+    const departmentId = department._id ?? department.id
+    return runRowAction('dept', 'status', departmentId, async () => {
+      setError('')
+      try {
+        await api.updateDepartment(departmentId, { activityStatus: isActive })
+        departmentDetailsCacheRef.current.delete(departmentId)
+        setDepartments(current => current.map(item =>
+          (item._id ?? item.id) === departmentId
+            ? { ...item, isActive, activityStatus: isActive }
+            : item
+        ))
+        showSuccess(isActive ? 'Department activated successfully.' : 'Department deactivated successfully.')
+      } catch (err) {
+        setError(err.message)
+        showError(err.message || 'Department status update failed.')
+      }
+    })
+  }
+
+  function editStaff(staffProfileId) {
+    return runRowAction('staff', 'edit', staffProfileId, async () => {
+      setError('')
+      try {
+        const staff = await api.getStaff(staffProfileId)
+        if (!staff) throw new Error('Staff member not found.')
+        const values = {
+          name: staff.name ?? '',
+          email: staff.email ?? '',
+          phone: staff.phone ?? '',
+          departmentId: staff.departmentId ?? '',
+          designation: staff.designation ?? '',
+        }
+        setEditInitialValues(values)
+        setEditForm(values)
+        setEditFieldErrors({})
+        setEditSubmitError('')
+        setEditProfile({ type: 'staff', item: staff })
+      } catch (err) {
+        setError(err.message)
+        showError(
+          err.message?.toLowerCase().includes('not found')
+            ? 'Staff member not found.'
+            : 'Failed to fetch staff details. Please try again.'
+        )
+      }
+    })
+  }
+
+  function viewStaff(staffProfileId, event) {
     staffViewTriggerRef.current = event.currentTarget
-    setBusy(true)
-    setError('')
-    try {
-      const profile = await api.getStaff(staffProfileId)
-      if (!profile) throw new Error('Staff member not found.')
-      setStaffDetails(profile)
-      showSuccess('Staff details fetched successfully.')
-    } catch (err) {
-      setError(err.message)
-      showError(
-        err.message?.toLowerCase().includes('not found')
-          ? 'Staff member not found.'
-          : 'Failed to fetch staff details. Please try again.'
-      )
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function viewStudent(studentProfileId, event) {
-    if (busy) return
-    studentViewTriggerRef.current = event.currentTarget
-    setBusy(true)
-    setError('')
-    try {
-      const student = await api.getStudent(studentProfileId)
-      if (!student) throw new Error('Student not found.')
-      setStudentDetails(student)
-      showSuccess('Student details fetched successfully.')
-    } catch (err) {
-      setError(err.message)
-      showError('Failed to fetch student details.')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function editStudent(studentProfileId, event) {
-    if (busy) return
-    editTriggerRef.current = event.currentTarget
-    setBusy(true)
-    setError('')
-    try {
-      const student = await api.getStudent(studentProfileId)
-      if (!student) throw new Error('Student not found.')
-      const values = {
-        name: student.name ?? '',
-        email: student.email ?? '',
-        phone: student.phone ?? '',
-        prn: student.prn ?? '',
-        departmentId: student.departmentId ?? '',
-        currentYear: student.currentYear == null ? '' : String(student.currentYear),
-        admissionYear: student.admissionYear == null ? '' : String(student.admissionYear),
-        passoutYear: student.passoutYear == null ? '' : String(student.passoutYear),
+    return runRowAction('staff', 'view', staffProfileId, async () => {
+      setError('')
+      try {
+        const profile = await api.getStaff(staffProfileId)
+        if (!profile) throw new Error('Staff member not found.')
+        setStaffDetails(profile)
+        showSuccess('Staff details fetched successfully.')
+      } catch (err) {
+        setError(err.message)
+        showError(
+          err.message?.toLowerCase().includes('not found')
+            ? 'Staff member not found.'
+            : 'Failed to fetch staff details. Please try again.'
+        )
       }
-      setEditInitialValues(values)
-      setEditForm(values)
-      setEditFieldErrors({})
-      setEditSubmitError('')
-      setEditProfile({ type: 'student', item: student })
-    } catch (err) {
-      setError(err.message)
-      showError('Failed to fetch student details.')
-    } finally {
-      setBusy(false)
-    }
+    })
+  }
+
+  function viewStudent(studentProfileId, event) {
+    studentViewTriggerRef.current = event.currentTarget
+    return runRowAction('student', 'view', studentProfileId, async () => {
+      setError('')
+      try {
+        const student = await api.getStudent(studentProfileId)
+        if (!student) throw new Error('Student not found.')
+        setStudentDetails(student)
+        showSuccess('Student details fetched successfully.')
+      } catch (err) {
+        setError(err.message)
+        showError('Failed to fetch student details.')
+      }
+    })
+  }
+
+  function editStudent(studentProfileId, event) {
+    editTriggerRef.current = event.currentTarget
+    return runRowAction('student', 'edit', studentProfileId, async () => {
+      setError('')
+      try {
+        const student = await api.getStudent(studentProfileId)
+        if (!student) throw new Error('Student not found.')
+        const values = {
+          name: student.name ?? '',
+          email: student.email ?? '',
+          phone: student.phone ?? '',
+          prn: student.prn ?? '',
+          departmentId: student.departmentId ?? '',
+          currentYear: student.currentYear == null ? '' : String(student.currentYear),
+          admissionYear: student.admissionYear == null ? '' : String(student.admissionYear),
+          passoutYear: student.passoutYear == null ? '' : String(student.passoutYear),
+        }
+        setEditInitialValues(values)
+        setEditForm(values)
+        setEditFieldErrors({})
+        setEditSubmitError('')
+        setEditProfile({ type: 'student', item: student })
+      } catch (err) {
+        setError(err.message)
+        showError('Failed to fetch student details.')
+      }
+    })
   }
 
   useEffect(() => {
@@ -929,56 +944,28 @@ export function AdminSectionContent({ initialTab = 'departments' }) {
     }
   }
 
-  async function setProfileStatus(type, item, isActive) {
-    if (type === 'student') {
-      setStudentStatusConfirmation({ item, isActive })
-      return
-    }
-
-    if (type === 'staff') {
-      if (staffStatusInFlight.current.has(item._id)) return
-      staffStatusInFlight.current.add(item._id)
-      setBusy(true)
+  function setProfileStatus(type, item, isActive) {
+    return runRowAction(type, 'status', item._id, async () => {
       setError('')
       try {
-        await api.setStaffStatus(item._id, isActive)
-        setStaff(current => current.map(staffMember =>
-          staffMember._id === item._id
-            ? { ...staffMember, isActive }
-            : staffMember
-        ))
-        await load()
-        showSuccess(isActive ? 'Staff activated successfully.' : 'Staff deactivated successfully.')
+        if (type === 'student') {
+          await api.setStudentStatus(item._id, isActive)
+          setStudents(current => current.map(student =>
+            student._id === item._id ? { ...student, isActive } : student
+          ))
+          showSuccess(isActive ? 'Student activated successfully.' : 'Student deactivated successfully.')
+        } else {
+          await api.setStaffStatus(item._id, isActive)
+          setStaff(current => current.map(staffMember =>
+            staffMember._id === item._id ? { ...staffMember, isActive } : staffMember
+          ))
+          showSuccess(isActive ? 'Staff activated successfully.' : 'Staff deactivated successfully.')
+        }
       } catch (err) {
         setError(err.message)
-        showError(isActive ? 'Failed to activate staff.' : 'Failed to deactivate staff.')
-      } finally {
-        staffStatusInFlight.current.delete(item._id)
-        setBusy(false)
+        showError(err.message || (isActive ? `Failed to activate ${type}.` : `Failed to deactivate ${type}.`))
       }
-      return
-    }
-  }
-
-  async function confirmStudentStatusChange() {
-    if (!studentStatusConfirmation || busy) return
-    const { item, isActive } = studentStatusConfirmation
-    setBusy(true)
-    setError('')
-    try {
-      await api.setStudentStatus(item._id, isActive)
-      setStudentStatusConfirmation(null)
-      setStudents(current => current.map(student =>
-        student._id === item._id ? { ...student, isActive } : student
-      ))
-      await load()
-      showSuccess(isActive ? 'Student activated successfully.' : 'Student deactivated successfully.')
-    } catch (err) {
-      setError(err.message)
-      showError(isActive ? 'Failed to activate student.' : 'Failed to deactivate student.')
-    } finally {
-      setBusy(false)
-    }
+    })
   }
 
   async function submitProfileEdit(e) {
@@ -1034,12 +1021,15 @@ export function AdminSectionContent({ initialTab = 'departments' }) {
           ))
         }
         setEditProfile(null)
-        await load()
         showSuccess('Staff member updated.')
       } else {
-        await api.updateStudent(editProfile.item._id, changedFields)
+        const updatedStudent = await api.updateStudent(editProfile.item._id, changedFields)
+        if (updatedStudent) {
+          setStudents(current => current.map(student =>
+            student._id === editProfile.item._id ? updatedStudent : student
+          ))
+        }
         setEditProfile(null)
-        await load()
         showSuccess('Student updated.')
       }
       requestAnimationFrame(() => editTriggerRef.current?.focus())
@@ -1161,6 +1151,7 @@ export function AdminSectionContent({ initialTab = 'departments' }) {
       )}
       {loading ? <p role="status">Loading…</p> : (
         <div className="office-department-stack">
+          {refreshing && <p role="status" className="text-sm text-(--muted)">Updating…</p>}
           {tab === 'departments' && (
             <>
               <SectionSearchCard
@@ -1190,10 +1181,10 @@ export function AdminSectionContent({ initialTab = 'departments' }) {
                     </div>
                     <div className="admin-record-actions">
                       <div className="admin-staff-actions">
-                        <button className="btn g sm" type="button" disabled={busy} onClick={event => viewDepartment(department, event)}>View Details</button>
-                        <button className="btn g sm" type="button" disabled={busy} onClick={event => editDepartment(departmentId, event)}>Edit</button>
-                        <button className="btn p sm" type="button" disabled={busy} onClick={() => setDepartmentStatus(department, !isActive)}>
-                          {isActive ? 'Deactivate' : 'Activate'}
+                        <button className="btn g sm" type="button" onClick={event => viewDepartment(department, event)}>View Details</button>
+                        <button className="btn g sm" type="button" disabled={rowBusyFor('dept', 'edit', departmentId)} onClick={event => editDepartment(departmentId, event)}>{rowBusyFor('dept', 'edit', departmentId) ? 'Please wait…' : 'Edit'}</button>
+                        <button className="btn p sm" type="button" disabled={rowBusyFor('dept', 'status', departmentId)} onClick={() => setDepartmentStatus(department, !isActive)}>
+                          {rowBusyFor('dept', 'status', departmentId) ? 'Please wait…' : (isActive ? 'Deactivate' : 'Activate')}
                         </button>
                       </div>
                       <StatusBadge isActive={isActive} />
@@ -1255,9 +1246,9 @@ export function AdminSectionContent({ initialTab = 'departments' }) {
               </div>
               <div className="admin-record-actions">
                 <div className="admin-staff-actions">
-                  <button className="btn g sm" type="button" disabled={busy} onClick={event => viewStaff(item._id, event)}>View Details</button>
-                  <button className="btn g sm" type="button" disabled={busy} onClick={event => { editTriggerRef.current = event.currentTarget; editStaff(item._id) }}>Edit</button>
-                  <button className="btn p sm" type="button" disabled={busy} onClick={() => setProfileStatus('staff', item, !item.isActive)}>{item.isActive ? 'Deactivate' : 'Activate'}</button>
+                  <button className="btn g sm" type="button" disabled={rowBusyFor('staff', 'view', item._id)} onClick={event => viewStaff(item._id, event)}>{rowBusyFor('staff', 'view', item._id) ? 'Please wait…' : 'View Details'}</button>
+                  <button className="btn g sm" type="button" disabled={rowBusyFor('staff', 'edit', item._id)} onClick={event => { editTriggerRef.current = event.currentTarget; editStaff(item._id) }}>{rowBusyFor('staff', 'edit', item._id) ? 'Please wait…' : 'Edit'}</button>
+                  <button className="btn p sm" type="button" disabled={rowBusyFor('staff', 'status', item._id)} onClick={() => setProfileStatus('staff', item, !item.isActive)}>{rowBusyFor('staff', 'status', item._id) ? 'Please wait…' : (item.isActive ? 'Deactivate' : 'Activate')}</button>
                 </div>
                 <StatusBadge isActive={Boolean(item.isActive)} />
               </div>
@@ -1277,9 +1268,9 @@ export function AdminSectionContent({ initialTab = 'departments' }) {
               </div>
               <div className="admin-record-actions">
                 <div className="admin-staff-actions">
-                  <button className="btn g sm" type="button" disabled={busy} onClick={event => viewStudent(item._id, event)}>View Details</button>
-                  <button className="btn g sm" type="button" disabled={busy} onClick={event => editStudent(item._id, event)}>Edit</button>
-                  <button className="btn p sm" type="button" disabled={busy} onClick={() => setProfileStatus('student', item, !item.isActive)}>{item.isActive ? 'Deactivate' : 'Activate'}</button>
+                  <button className="btn g sm" type="button" disabled={rowBusyFor('student', 'view', item._id)} onClick={event => viewStudent(item._id, event)}>{rowBusyFor('student', 'view', item._id) ? 'Please wait…' : 'View Details'}</button>
+                  <button className="btn g sm" type="button" disabled={rowBusyFor('student', 'edit', item._id)} onClick={event => editStudent(item._id, event)}>{rowBusyFor('student', 'edit', item._id) ? 'Please wait…' : 'Edit'}</button>
+                  <button className="btn p sm" type="button" disabled={rowBusyFor('student', 'status', item._id)} onClick={() => setProfileStatus('student', item, !item.isActive)}>{rowBusyFor('student', 'status', item._id) ? 'Please wait…' : (item.isActive ? 'Deactivate' : 'Activate')}</button>
                 </div>
                 <StatusBadge isActive={Boolean(item.isActive)} />
               </div>
@@ -1473,26 +1464,6 @@ export function AdminSectionContent({ initialTab = 'departments' }) {
       )}
       {staffDetails && renderProfileDetails(staffDetails, 'staff')}
       {studentDetails && renderProfileDetails(studentDetails, 'student')}
-      {studentStatusConfirmation && (
-        <Modal
-          title={studentStatusConfirmation.isActive ? 'Activate Student' : 'Deactivate Student'}
-          onClose={() => setStudentStatusConfirmation(null)}
-        >
-          <div className="grid gap-4">
-            <p>
-              Are you sure you want to {studentStatusConfirmation.isActive ? 'activate' : 'deactivate'} this student?
-            </p>
-            <div className="admin-staff-actions">
-              <button className="btn g sm" type="button" disabled={busy} onClick={() => setStudentStatusConfirmation(null)}>
-                Cancel
-              </button>
-              <button className="btn p sm" type="button" disabled={busy} onClick={confirmStudentStatusChange}>
-                {busy ? 'Please wait…' : studentStatusConfirmation.isActive ? 'Activate' : 'Deactivate'}
-              </button>
-            </div>
-          </div>
-        </Modal>
-      )}
     </>
   )
 }
@@ -1548,7 +1519,7 @@ export default function Console({ user }) {
     notes: student ? await api.notifications() : [],
   }))
   if (q.loading) return <p className="p-10" role="status">Loading…</p>
-  if (q.error) return <p className="p-10" role="alert">{q.error} <button className="btn g" onClick={q.reload}>Try again</button></p>
+  if (q.error) return <p className="p-10" role="alert">{q.error} <button className="btn g" type="button" onClick={q.reload}>Try again</button></p>
   const { requests, me, students, notes } = q.data
 
   const close = () => setModal(null)
@@ -1571,17 +1542,17 @@ export default function Console({ user }) {
       {student ? (
         <Header className="student-header">
           <div className="student-header-actions">
-            <button className="student-notifications" aria-label={`Notifications, ${unread} unread`} onClick={async () => { setModal({ type: 'notes' }); await api.readNotifications(); q.reload() }}>
+            <button className="student-notifications" type="button" aria-label={`Notifications, ${unread} unread`} onClick={async () => { setModal({ type: 'notes' }); await api.readNotifications(); q.reload() }}>
               <Bell size={17} />{unread > 0 && <span>{unread}</span>}
             </button>
             <div className="student-profile-menu" ref={profileMenuRef}>
-              <button className="student-avatar-button" aria-expanded={profileMenu} onClick={() => setProfileMenu(open => !open)}>
+              <button className="student-avatar-button" type="button" aria-expanded={profileMenu} onClick={() => setProfileMenu(open => !open)}>
                 <span className="student-avatar">{me.name.split(/\s+/).map(part => part[0]).slice(0, 2).join('').toUpperCase()}</span><ChevronDown size={13} />
               </button>
               {profileMenu && <div className="student-menu">
                 <p>{me.name}</p>
-                <button onClick={() => { setProfileMenu(false); setModal({ type: 'phone' }) }}><Pencil size={14} /> Edit profile</button>
-                <button onClick={async () => { await api.logout(); go('/') }}>Log out</button>
+                <button type="button" onClick={() => { setProfileMenu(false); setModal({ type: 'phone' }) }}><Pencil size={14} /> Edit profile</button>
+                <button type="button" onClick={async () => { await api.logout(); go('/') }}>Log out</button>
               </div>}
             </div>
           </div>
@@ -1603,13 +1574,13 @@ export default function Console({ user }) {
                   { label: 'Ready for Pickup', value: requests.filter(r => r.stage === 2).length, Icon: PackageCheck, tone: 'teal' },
                   { label: 'Completed', value: requests.filter(r => r.stage === 3).length, Icon: CircleCheck, tone: 'green' },
                   { label: 'Rejected', value: requests.filter(r => r.stage < 0).length, Icon: CircleX, tone: 'red' },
-                ].map(({ label, value, Icon, tone }) => <button key={label} className="student-stat" onClick={() => setFilter(label === 'Completed' ? 'Collected' : label)}>
+                ].map(({ label, value, Icon, tone }) => <button key={label} className="student-stat" type="button" onClick={() => setFilter(label === 'Completed' ? 'Collected' : label)}>
                   <span className={`student-stat-icon ${tone}`}><Icon size={15} /></span><b>{value}</b><span>{label}</span>
                 </button>)}
               </section>
               <section className="student-documents">
                 <h2>Apply for a document</h2>
-                <div className="student-document-grid">{Object.entries(api.TYPES).map(([type, days], i) => { const Icon = icons[i]; return <button key={type} className="student-document" onClick={() => setModal({ type: 'apply', doc: type, days })}>
+                <div className="student-document-grid">{Object.entries(api.TYPES).map(([type, days], i) => { const Icon = icons[i]; return <button key={type} className="student-document" type="button" onClick={() => setModal({ type: 'apply', doc: type, days })}>
                   <span className="student-document-icon"><Icon size={17} /></span>
                   <span className="student-document-copy"><b>{type}</b><small>{documentInfo[type]}</small><small className="student-turnaround"><Clock size={11} /> {days} working day{days > 1 && 's'}</small></span>
                   <Plus className="student-document-plus" size={14} />
@@ -1629,7 +1600,7 @@ export default function Console({ user }) {
                   <div><dt>Year / Div</dt><dd>{me.year} / {me.div}</dd></div>
                   <div><dt>Phone</dt><dd>{me.phone}</dd></div>
                 </dl>
-                <button className="student-edit-profile" onClick={() => setModal({ type: 'phone' })}><Pencil size={12} /> Edit profile</button>
+                <button className="student-edit-profile" type="button" onClick={() => setModal({ type: 'phone' })}><Pencil size={12} /> Edit profile</button>
               </section>
               <section className="student-approval-card">
                 <h2>Profile approval</h2>
@@ -1669,7 +1640,7 @@ export default function Console({ user }) {
                 { label: 'Ready for Pickup', value: count('Ready for Pickup'), Icon: PackageCheck, tone: 'teal' },
                 { label: 'Collected', value: count('Collected'), Icon: CircleCheck, tone: 'green' },
                 { label: 'Rejected', value: count('Rejected'), Icon: CircleX, tone: 'red' },
-              ].map(({ label, value, Icon, tone }) => <button key={label} className="office-summary-card" aria-pressed={filter === label} onClick={() => setFilter(label)}>
+              ].map(({ label, value, Icon, tone }) => <button key={label} className="office-summary-card" type="button" aria-pressed={filter === label} onClick={() => setFilter(label)}>
                 <span className={`office-summary-icon ${tone}`}><Icon size={15} strokeWidth={1.8} /></span>
                 <b>{value}</b>
                 <span className="office-summary-label">{label}</span>
@@ -1726,7 +1697,7 @@ export default function Console({ user }) {
                   </label>
                 </div>
                 <nav className="office-filters" aria-label="Filter document requests">
-                  {names.map(name => <button key={name} className={filter === name ? 'active' : ''} aria-pressed={filter === name} onClick={() => setFilter(name)}>{name}</button>)}
+                  {names.map(name => <button key={name} className={filter === name ? 'active' : ''} type="button" aria-pressed={filter === name} onClick={() => setFilter(name)}>{name}</button>)}
                 </nav>
                 {shown.length ? shown.map(r => <RequestCard key={r.ref} r={r} user={me} act={act} />) : <p className="card">No requests match. Choose “All” to see everything.</p>}
               </section>
@@ -1751,7 +1722,7 @@ export default function Console({ user }) {
                         </span>
                       })}
                     </div>
-                    {s.approved < 3 && api.ROLES[s.approved] === me.role && <button className="btn p sm mt-1" onClick={async () => { await api.approve(s.prn); done(s.name + ' approved') }}>Approve as {api.ROLES[s.approved] === 'hod' ? 'HOD' : api.ROLES[s.approved][0].toUpperCase() + api.ROLES[s.approved].slice(1)}</button>}
+                    {s.approved < 3 && api.ROLES[s.approved] === me.role && <button className="btn p sm mt-1" type="button" onClick={async () => { await api.approve(s.prn); done(s.name + ' approved') }}>Approve as {api.ROLES[s.approved] === 'hod' ? 'HOD' : api.ROLES[s.approved][0].toUpperCase() + api.ROLES[s.approved].slice(1)}</button>}
                   </div>)}
                 </section>
               </aside>
