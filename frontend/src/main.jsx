@@ -11,10 +11,12 @@ import ResetPassword from './pages/ResetPassword'
 import CreatePassword from './pages/CreatePassword'
 import { Protected } from './components/ui'
 import Assistant from './components/Assistant'
+import { ToastProvider } from './components/Toast'
 
 createRoot(document.getElementById('root')).render(
-  <BrowserRouter>
-    <Routes>
+  <ToastProvider>
+    <BrowserRouter>
+      <Routes>
       <Route path="/" element={<Landing />} />
       <Route path="/login" element={<Auth />} />
       <Route path="/dashboard" element={<Protected roles={['student']}>{u => <Console user={u} />}</Protected>} />
@@ -29,7 +31,8 @@ createRoot(document.getElementById('root')).render(
       <Route path="/resetPassword" element={<ResetPassword />} />
       <Route path="/reset-password" element={<ResetPassword />} />
       <Route path="*" element={<Landing />} />
-    </Routes>
-    <Assistant />
-  </BrowserRouter>
+      </Routes>
+      <Assistant />
+    </BrowserRouter>
+  </ToastProvider>
 )

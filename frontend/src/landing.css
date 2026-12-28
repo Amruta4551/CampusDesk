@@ -30,8 +30,8 @@ header{background:var(--surface);border-bottom:1px solid var(--line);position:st
 .brand b{display:block;font-size:22px;font-weight:800;line-height:1.1}
 .brand small{color:var(--muted);font-size:12px}
 .links{display:flex;align-items:center;gap:30px;font-size:14.5px;font-weight:500;color:var(--ink);white-space:nowrap}
-.links>a,.dd>a,.dd>button{display:inline-flex;align-items:center;gap:5px;padding:8px 0;border:0;background:none;font:inherit;color:inherit;cursor:pointer}
-.links>a:hover,.dd>a:hover,.dd>button:hover{color:var(--accent)}
+.links>a,.dd>a,.dd>button,.acts>.login-link{display:inline-flex;align-items:center;gap:5px;padding:8px 0;border:0;background:none;font:inherit;color:inherit;cursor:pointer}
+.links>a:hover,.dd>a:hover,.dd>button:hover,.acts>.login-link:hover{color:var(--accent)}
 .dd{position:relative}
 .dd .i{width:14px;height:14px}
 .menu{display:none;position:absolute;top:100%;left:50%;transform:translateX(-50%);min-width:230px;max-width:calc(100vw - 24px);box-sizing:border-box;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:0 20px 40px -20px rgba(59,36,26,.5);padding:8px;z-index:30}
@@ -40,7 +40,6 @@ header{background:var(--surface);border-bottom:1px solid var(--line);position:st
 .menu a:hover{background:var(--pill)}
 .menu a .i{width:18px;height:18px;color:var(--accent)}
 .acts{display:flex;align-items:center;gap:22px;justify-self:end;font-size:14.5px;font-weight:600}
-.acts .menu{left:auto;right:0;transform:none}
 .acts .btn{padding:10px 24px;border-radius:99px;font-size:14.5px}
 @media(max-width:1000px){
   .nav{display:flex;flex-wrap:wrap;gap:8px 16px;min-height:0;padding-top:12px}
@@ -220,8 +219,7 @@ footer a:hover{color:var(--ink)}
    at least 44 px and the brand + acts row doesn't overflow. */
 @media (max-width: 1000px) {
   .nav { padding: 10px 20px; }
-  /* actions row: keep it right-aligned (as on desktop) so the dropdown
-     opens inward instead of running off the left edge of the screen */
+  /* Keep the actions row right-aligned on smaller screens. */
   .acts { gap: 10px; margin-left: auto; }
   .acts .btn {
     min-height: 44px;
@@ -229,17 +227,7 @@ footer a:hover{color:var(--ink)}
     font-size: 14px;
     border-radius: 999px;
   }
-  .acts button {
-    min-height: 44px;
-  }
-  /* hide the dropdown arrow for the Login button — just link on mobile */
-  /* keep the Login dropdown fully on-screen and above page content */
-  .acts .dd .menu {
-    left: auto; right: 0; transform: none;
-    min-width: 0;
-    width: max-content;
-    max-width: calc(100vw - 32px);
-  }
+  .acts>.login-link { min-height: 44px; }
 }
 
 /* ── hero ───────────────────────────────────────────────────────── */

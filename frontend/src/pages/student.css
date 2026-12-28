@@ -1047,6 +1047,55 @@ button.office-summary-card[aria-pressed="true"] {
   color: #fff;
 }
 
+.office-filters button.admin-current-section {
+  display: inline-flex;
+  width: 100%;
+  flex: 1 1 100%;
+  min-height: 58px;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 11px;
+  padding: 7px 16px 7px 8px;
+  border: 1px solid #e8dfd3;
+  border-radius: 14px;
+  background: #fffaf4;
+  color: #4a3528;
+  cursor: default;
+  text-align: left;
+}
+
+.admin-current-section-icon {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  place-items: center;
+  border-radius: 11px;
+  background: #60391f;
+  color: #fffaf4;
+}
+
+.admin-current-section-copy {
+  display: grid;
+  gap: 2px;
+}
+
+.admin-current-section-copy small {
+  color: #88796b;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.admin-current-section-copy strong {
+  color: #4a3528;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
 /* content grid — single column on mobile */
 .office-content-grid {
   display: grid;
@@ -1098,7 +1147,216 @@ button.office-summary-card[aria-pressed="true"] {
   border-top: 1px solid #e9e2d6;
 }
 
+.office-staff-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+}
+
+.office-staff-heading h3 {
+  color: #4a3528;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.office-staff-heading p,
+.admin-staff-designation {
+  color: #806f62;
+  font-size: 13px;
+}
+
+.admin-staff-card {
+  margin-top: 0;
+  padding: 14px;
+  border: 1px solid #e9e2d6;
+  border-radius: 14px;
+  background: #fffefc;
+}
+
+.admin-staff-card-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.admin-status-badge {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  padding: 4px 9px;
+  border: 1px solid #ead7c8;
+  border-radius: 999px;
+  background: #f7eee7;
+  color: #754527;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.admin-status-badge.is-active {
+  border-color: #cfe4d3;
+  background: #edf7ef;
+  color: #287a40;
+}
+
+.admin-staff-details {
+  display: grid;
+  gap: 8px;
+  margin: 14px 0;
+}
+
+.admin-staff-details div {
+  display: grid;
+  grid-template-columns: 82px minmax(0, 1fr);
+  gap: 8px;
+  font-size: 13px;
+}
+
+.admin-staff-details dt {
+  color: #806f62;
+  font-weight: 600;
+}
+
+.admin-staff-details dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: #4a3528;
+}
+
+.admin-staff-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.admin-student-card {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+}
+
+.admin-student-id-row dd {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.admin-student-id-row dd span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+button.admin-copy-id:not(.btn):not(.card) {
+  display: inline-grid;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid #e5e0d2;
+  border-radius: 8px;
+  background: #fffefc;
+  color: #754527;
+}
+
+button.admin-copy-id:not(.btn):not(.card):hover {
+  background: #f7eee7;
+}
+
+.admin-student-detail-modal {
+  min-width: min(420px, 100%);
+  padding: 14px;
+  border: 1px solid #e9e2d6;
+  border-radius: 14px;
+  background: #fffefc;
+}
+
+.admin-student-details-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.admin-student-details-heading h3 {
+  color: #4a3528;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.admin-student-details-heading p {
+  color: #806f62;
+  font-size: 13px;
+}
+
 .office-approval-student small { color: #806f62; }
+
+.admin-launch-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 24px;
+}
+
+button.admin-launch-card:not(.btn):not(.card) {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 116px;
+  align-items: center;
+  gap: 14px;
+  padding: 18px;
+  border: 1px solid #e5e0d2;
+  border-radius: 18px;
+  background: #fffefc;
+  color: #4a3528;
+  text-align: left;
+  box-shadow: 0 6px 18px rgba(59, 36, 26, .05);
+  transition: border-color .15s ease, box-shadow .15s ease, transform .15s ease;
+}
+
+button.admin-launch-card:not(.btn):not(.card):hover {
+  border-color: #c7a98f;
+  box-shadow: 0 10px 24px rgba(59, 36, 26, .1);
+  transform: translateY(-2px);
+}
+
+button.admin-launch-card:not(.btn):not(.card):focus-visible {
+  outline: 3px solid #c7a98f;
+  outline-offset: 3px;
+}
+
+.admin-launch-icon {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 14px;
+  background: #f7eee7;
+  color: #754527;
+}
+
+.admin-launch-copy {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.admin-launch-copy b {
+  color: #4a3528;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.admin-launch-copy small {
+  color: #806f62;
+  font-size: 13px;
+}
 
 /* request cards */
 .office-requests > .office-request-card {
@@ -1379,6 +1637,19 @@ button.office-summary-card:not(.btn):not(.card)[aria-pressed="true"] {
 @media (min-width: 480px) {
   .office-welcome-copy h1 { font-size: 26px; }
   .office-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (max-width: 520px) {
+  .admin-launch-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    margin-top: 18px;
+  }
+
+  button.admin-launch-card:not(.btn):not(.card) {
+    min-height: 88px;
+    padding: 14px;
+  }
 }
 
 @media (min-width: 760px) {
