@@ -6,6 +6,8 @@ import './app.css'
 import Landing from './pages/Landing'
 import Auth from './pages/Auth'
 import Console from './pages/Console'
+import AdminSectionPage from './pages/admin/AdminSectionPage'
+import DocumentsPage from './pages/admin/DocumentsPage'
 import { Certificate, Verify } from './pages/Documents'
 import ResetPassword from './pages/ResetPassword'
 import CreatePassword from './pages/CreatePassword'
@@ -21,6 +23,10 @@ createRoot(document.getElementById('root')).render(
       <Route path="/login" element={<Auth />} />
       <Route path="/dashboard" element={<Protected roles={['student']}>{u => <Console user={u} />}</Protected>} />
       <Route path="/office" element={<Protected roles={['staff', 'hod', 'principal', 'admin']}>{u => <Console user={u} />}</Protected>} />
+      <Route path="/office/departments" element={<Protected roles={['admin']}>{u => <AdminSectionPage user={u} section="departments" />}</Protected>} />
+      <Route path="/office/staff" element={<Protected roles={['admin']}>{u => <AdminSectionPage user={u} section="staff" />}</Protected>} />
+      <Route path="/office/students" element={<Protected roles={['admin']}>{u => <AdminSectionPage user={u} section="students" />}</Protected>} />
+      <Route path="/office/documents" element={<Protected roles={['admin']}>{u => <DocumentsPage user={u} />}</Protected>} />
       <Route path="/certificate/:id" element={<Protected>{u => <Certificate user={u} />}</Protected>} />
       <Route path="/verify" element={<Verify />} />
       {/* Staff password-setup link (from invitation email) — all casings the backend may send */}

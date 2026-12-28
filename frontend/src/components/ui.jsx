@@ -31,11 +31,20 @@ export function Header({ children, className = '' }) {
   )
 }
 
-export function Modal({ title, onClose, children }) {
+export function Modal({ title, onClose, children, className = '' }) {
   const ref = useRef(null)
   useEffect(() => { ref.current.showModal() }, [])
   return (
-    <dialog ref={ref} onClose={onClose} aria-label={title}>
+    <dialog
+      ref={ref}
+      onClose={onClose}
+      onCancel={event => {
+        event.preventDefault()
+        onClose?.()
+      }}
+      className={className}
+      aria-label={title}
+    >
       <div className="mb-3 flex justify-between gap-3"><h2 className="text-xl font-bold">{title}</h2><button onClick={onClose} aria-label="Close" className="modal-close-btn"><X size={18} /></button></div>
       {children}
     </dialog>

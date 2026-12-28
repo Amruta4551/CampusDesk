@@ -703,7 +703,8 @@
    Office console styles
    ═══════════════════════════════════════════════════════════════════ */
 
-body:has(.office-dashboard) {
+body:has(.office-dashboard),
+body:has(.office-section-page) {
   background: #faf8f0;
 }
 
@@ -858,6 +859,15 @@ body:has(.office-dashboard) {
   font-weight: 800;
   letter-spacing: -1px;
   line-height: 1.15;
+}
+
+.office-welcome-copy > p.office-section-subtitle {
+  margin: 4px 0 0;
+  color: #c7b6a9;
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 1.35;
 }
 
 .office-badges {
@@ -1045,55 +1055,6 @@ button.office-summary-card[aria-pressed="true"] {
   border-color: #60391f;
   background: #60391f;
   color: #fff;
-}
-
-.office-filters button.admin-current-section {
-  display: inline-flex;
-  width: 100%;
-  flex: 1 1 100%;
-  min-height: 58px;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 11px;
-  padding: 7px 16px 7px 8px;
-  border: 1px solid #e8dfd3;
-  border-radius: 14px;
-  background: #fffaf4;
-  color: #4a3528;
-  cursor: default;
-  text-align: left;
-}
-
-.admin-current-section-icon {
-  display: grid;
-  width: 40px;
-  height: 40px;
-  flex: 0 0 40px;
-  place-items: center;
-  border-radius: 11px;
-  background: #60391f;
-  color: #fffaf4;
-}
-
-.admin-current-section-copy {
-  display: grid;
-  gap: 2px;
-}
-
-.admin-current-section-copy small {
-  color: #88796b;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: .08em;
-  line-height: 1.2;
-  text-transform: uppercase;
-}
-
-.admin-current-section-copy strong {
-  color: #4a3528;
-  font-size: 14px;
-  font-weight: 700;
-  line-height: 1.25;
 }
 
 /* content grid — single column on mobile */
@@ -1302,7 +1263,7 @@ button.admin-copy-id:not(.btn):not(.card):hover {
   margin-top: 24px;
 }
 
-button.admin-launch-card:not(.btn):not(.card) {
+.admin-launch-card:not(.btn):not(.card) {
   display: flex;
   width: 100%;
   min-width: 0;
@@ -1315,17 +1276,18 @@ button.admin-launch-card:not(.btn):not(.card) {
   background: #fffefc;
   color: #4a3528;
   text-align: left;
+  text-decoration: none;
   box-shadow: 0 6px 18px rgba(59, 36, 26, .05);
   transition: border-color .15s ease, box-shadow .15s ease, transform .15s ease;
 }
 
-button.admin-launch-card:not(.btn):not(.card):hover {
+.admin-launch-card:not(.btn):not(.card):hover {
   border-color: #c7a98f;
   box-shadow: 0 10px 24px rgba(59, 36, 26, .1);
   transform: translateY(-2px);
 }
 
-button.admin-launch-card:not(.btn):not(.card):focus-visible {
+.admin-launch-card:not(.btn):not(.card):focus-visible {
   outline: 3px solid #c7a98f;
   outline-offset: 3px;
 }
@@ -1356,6 +1318,167 @@ button.admin-launch-card:not(.btn):not(.card):focus-visible {
 .admin-launch-copy small {
   color: #806f62;
   font-size: 13px;
+}
+
+.office-section-page {
+  width: calc(100% - 32px);
+  max-width: 960px;
+  min-width: 0;
+  margin: 24px auto 72px;
+  color: #4a3528;
+}
+
+.office-back-link {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  margin-bottom: 8px;
+  color: #806f62;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.office-back-link:hover {
+  color: #4a3528;
+  text-decoration: underline;
+}
+
+.office-back-link:focus-visible {
+  outline: 2px solid #c7a98f;
+  outline-offset: 3px;
+}
+
+.office-section-content {
+  margin-top: 16px;
+}
+
+.office-department-stack {
+  display: grid;
+  gap: 16px;
+}
+
+.office-department-panel {
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid #e5e0d2;
+  border-radius: 14px;
+  background: #fffefc;
+}
+
+.office-department-action-row {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.office-department-search {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+}
+
+.office-department-search > label {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  color: #4a3528;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.office-department-search input {
+  width: 100%;
+  min-width: 0;
+}
+
+.office-department-search-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.office-edit-field {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  color: #4a3528;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.office-edit-field input,
+.office-edit-field select {
+  width: 100%;
+  min-width: 0;
+}
+
+.office-profile-edit-dialog {
+  width: min(600px, calc(100vw - 24px));
+  max-width: none;
+}
+
+.office-profile-edit-form {
+  display: grid;
+  gap: 14px;
+}
+
+.office-profile-edit-actions {
+  justify-content: flex-end;
+  margin-top: 4px;
+}
+
+.office-department-clear {
+  min-height: 44px;
+  padding: 0 8px;
+  color: #754527;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: underline;
+  white-space: nowrap;
+}
+
+.office-department-result-count {
+  color: #806f62;
+  font-size: 13px;
+}
+
+.office-department-detail-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 12px;
+}
+
+.office-department-list {
+  display: grid;
+  min-width: 0;
+  gap: 16px;
+}
+
+.office-department-row {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+
+.office-department-row .admin-staff-card-heading > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.office-department-row .admin-staff-actions {
+  justify-content: flex-start;
+}
+
+.office-department-no-results {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  color: #806f62;
+  font-size: 14px;
 }
 
 /* request cards */
@@ -1646,9 +1769,37 @@ button.office-summary-card:not(.btn):not(.card)[aria-pressed="true"] {
     margin-top: 18px;
   }
 
-  button.admin-launch-card:not(.btn):not(.card) {
+  .admin-launch-card:not(.btn):not(.card) {
     min-height: 88px;
     padding: 14px;
+  }
+}
+
+@media (max-width: 600px) {
+  .office-department-panel {
+    padding: 14px;
+  }
+
+  .office-department-search {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .office-department-action-row {
+    display: block;
+  }
+
+  .office-department-add-button {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .office-department-search-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .office-department-search-actions .btn {
+    justify-content: center;
   }
 }
 
