@@ -12,7 +12,8 @@ export const ROLES  = ['staff', 'hod', 'principal']
 
 // ── shared fetch helper ─────────────────────────────────────────────
 async function req(method, path, body) {
-  let url = `${BASE}${path}`
+  const route = path.replace(/\/+$/, '') || '/'
+  let url = `${BASE}${route}`
   if (method === 'GET' && body && typeof body === 'object') {
     const params = new URLSearchParams()
     Object.entries(body).forEach(([key, value]) => {
