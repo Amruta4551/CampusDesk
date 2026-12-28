@@ -833,6 +833,14 @@ body:has(.office-section-page) {
   color: #fff;
 }
 
+.office-welcome.office-section-banner {
+  min-height: 0;
+}
+
+.office-section-banner .office-welcome-copy {
+  padding: 22px 24px;
+}
+
 .office-welcome-copy {
   position: relative;
   z-index: 2;
@@ -1366,36 +1374,37 @@ button.admin-copy-id:not(.btn):not(.card):hover {
   background: #fffefc;
 }
 
-.office-department-action-row {
-  display: flex;
-  justify-content: flex-end;
-}
-
 .office-department-search {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
+  align-items: center;
   gap: 12px;
 }
 
-.office-department-search > label {
-  display: grid;
-  min-width: 0;
-  gap: 6px;
-  color: #4a3528;
-  font-size: 13px;
-  font-weight: 600;
+.office-department-search--no-add {
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 
 .office-department-search input {
   width: 100%;
   min-width: 0;
+  min-height: 44px;
 }
 
 .office-department-search-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+.office-department-search-actions .btn {
+  min-height: 44px;
+  white-space: nowrap;
+}
+
+.office-department-search-actions--single {
+  justify-content: flex-end;
 }
 
 .office-edit-field {
@@ -1428,19 +1437,30 @@ button.admin-copy-id:not(.btn):not(.card):hover {
   margin-top: 4px;
 }
 
-.office-department-clear {
+button.office-department-clear:not(.btn):not(.card) {
+  display: inline-flex;
   min-height: 44px;
-  padding: 0 8px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px;
+  border: 1px solid #e5e0d2;
+  border-radius: 10px;
+  background: #fffefc;
   color: #754527;
   font-size: 13px;
   font-weight: 600;
-  text-decoration: underline;
   white-space: nowrap;
+  transition: background-color .15s ease, border-color .15s ease;
 }
 
-.office-department-result-count {
-  color: #806f62;
-  font-size: 13px;
+button.office-department-clear:not(.btn):not(.card):hover {
+  border-color: #d7c6b7;
+  background: #f7eee7;
+}
+
+button.office-department-clear:not(.btn):not(.card):focus-visible {
+  outline: 2px solid #c7a98f;
+  outline-offset: 2px;
 }
 
 .office-department-detail-error {
@@ -1458,18 +1478,75 @@ button.admin-copy-id:not(.btn):not(.card):hover {
 }
 
 .office-department-row {
-  display: grid;
+  display: flex;
   min-width: 0;
+  align-items: center;
+  justify-content: space-between;
   gap: 12px;
 }
 
-.office-department-row .admin-staff-card-heading > div {
+.admin-record-card {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.admin-record-copy {
+  flex: 1 1 180px;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
-.office-department-row .admin-staff-actions {
-  justify-content: flex-start;
+.admin-record-actions {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.admin-record-actions .admin-staff-actions {
+  justify-content: flex-end;
+}
+
+.admin-record-actions .btn {
+  min-height: 36px;
+  white-space: nowrap;
+}
+
+.office-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.office-pagination-numbers {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.office-pagination .btn {
+  min-height: 36px;
+}
+
+.office-pagination .office-page-number {
+  min-width: 36px;
+  padding-right: 10px;
+  padding-left: 10px;
+}
+
+.office-pagination .office-page-number.is-current {
+  border-color: #60391f;
+  background: #60391f;
+  color: #fff;
 }
 
 .office-department-no-results {
@@ -1784,22 +1861,46 @@ button.office-summary-card:not(.btn):not(.card)[aria-pressed="true"] {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .office-department-action-row {
-    display: block;
-  }
-
-  .office-department-add-button {
-    width: 100%;
-    justify-content: center;
+  .office-department-search--no-add {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .office-department-search-actions {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .office-department-search-actions .btn {
+  .office-department-search-actions--single {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .office-department-search-actions .btn,
+  .office-department-search-actions .office-department-clear {
     justify-content: center;
+  }
+
+  .office-department-search-actions .office-department-clear {
+    grid-column: 1 / -1;
+    justify-self: center;
+  }
+
+  .admin-record-card,
+  .office-department-row {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .admin-record-copy {
+    flex-basis: 100%;
+  }
+
+  .admin-record-actions,
+  .admin-record-actions .admin-staff-actions {
+    justify-content: flex-start;
+  }
+
+  .admin-record-actions {
+    flex: 1 1 100%;
   }
 }
 

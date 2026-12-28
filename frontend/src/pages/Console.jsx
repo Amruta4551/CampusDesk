@@ -296,22 +296,22 @@ function StatusBadge({ isActive }) {
   )
 }
 
-function SectionSearchCard({ id, label, placeholder, value, onChange, onSubmit, active, onClear }) {
+function SectionSearchCard({ id, label, placeholder, value, onChange, onSubmit, active, onClear, onAdd, addLabel, addRef }) {
+  const hasAddButton = Boolean(onAdd && addLabel)
   return (
     <section className="card office-department-panel">
-      <form onSubmit={onSubmit} className="office-department-search">
-        <label className="office-department-search-text" htmlFor={id}>
-          {label}
-          <input
-            id={id}
-            type="search"
-            value={value}
-            onChange={event => onChange(event.target.value)}
-            placeholder={placeholder}
-          />
-        </label>
-        <div className="office-department-search-actions">
+      <form onSubmit={onSubmit} className={`office-department-search${hasAddButton ? '' : ' office-department-search--no-add'}`}>
+        <input
+          id={id}
+          type="search"
+          aria-label={label}
+          value={value}
+          onChange={event => onChange(event.target.value)}
+          placeholder={placeholder}
+        />
+        <div className={`office-department-search-actions${hasAddButton ? '' : ' office-department-search-actions--single'}`}>
           <button className="btn p" type="submit">Search</button>
+          {hasAddButton && <button ref={addRef} className="btn p" type="button" onClick={onAdd}>{addLabel}</button>}
           {active && <button className="office-department-clear" type="button" onClick={onClear}>Clear</button>}
         </div>
       </form>
@@ -373,7 +373,7 @@ function departmentActiveStatus(department) {
   return Boolean(department.activityStatus)
 }
 
-export function AdminSectionContent({ initialTab = 'departments', onDepartmentCount, onRecordCount }) {
+export function AdminSectionContent({ initialTab = 'departments' }) {
   const { showSuccess, showError } = useToast()
   const [searchParams, setSearchParams] = useSearchParams()
   const [tab, setTab] = useState(initialTab)
@@ -386,13 +386,14 @@ export function AdminSectionContent({ initialTab = 'departments', onDepartmentCo
   const [studentsHaveLoaded, setStudentsHaveLoaded] = useState(false)
   const [showAddStaff, setShowAddStaff] = useState(false)
   const staffStatusInFlight = useRef(new Set())
-  const skipPageLoad = useRef(false)
+  const departmentOptionsLoaded = useRef(false)
   const [students, setStudents] = useState([])
   const [search, setSearch] = useState(() => searchParams.get('q') || '')
   const [appliedSearch, setAppliedSearch] = useState(() => searchParams.get('q') || '')
   const [page, setPage] = useState(1)
   const [pagination, setPagination] = useState(null)
   const [recordCount, setRecordCount] = useState(0)
+  const [departmentPage, setDepartmentPage] = useState(1)
   const [departmentForm, setDepartmentForm] = useState({ name: '', code: '' })
   const [departmentInitialForm, setDepartmentInitialForm] = useState({ name: '', code: '' })
   const [departmentEditId, setDepartmentEditId] = useState('')
@@ -426,11 +427,12 @@ export function AdminSectionContent({ initialTab = 'departments', onDepartmentCo
   const [studentStatusConfirmation, setStudentStatusConfirmation] = useState(null)
   const [busy, setBusy] = useState(false)
 
-  async function loadDepartmentOptions() {
+  async function loadDepartmentOptions(force = false) {
+    if (departmentOptionsLoaded.current && !force) return
     const result = await api.getDepartments()
     setDepartments(result.departments)
     setDesignations(result.designations)
-    onDepartmentCount?.(result.departments.length)
+    departmentOptionsLoaded.current = true
   }
 
   async function fetchStaffById(staffProfileId) {
@@ -440,7 +442,6 @@ export function AdminSectionContent({ initialTab = 'departments', onDepartmentCo
         setStaff([])
         setPagination(null)
         setRecordCount(0)
-        onRecordCount?.(0)
         setStaffHasLoaded(true)
         return null
       }
@@ -448,7 +449,6 @@ export function AdminSectionContent({ initialTab = 'departments', onDepartmentCo
       setStaff([profile])
       setPagination(null)
       setRecordCount(1)
-      onRecordCount?.(1)
       setStaffHasLoaded(true)
       return profile
     } catch (err) {
@@ -456,7 +456,6 @@ export function AdminSectionContent({ initialTab = 'departments', onDepartmentCo
         setStaff([])
         setPagination(null)
         setRecordCount(0)
-        onRecordCount?.(0)
         setStaffHasLoaded(true)
         setError('')
       } else {
@@ -473,7 +472,6 @@ export function AdminSectionContent({ initialTab = 'departments', onDepartmentCo
         setStudents([])
         setPagination(null)
         setRecordCount(0)
-        onRecordCount?.(0)
         setStudentsHaveLoaded(true)
         return null
       }
@@ -481,14 +479,12 @@ export function AdminSectionContent({ initialTab = 'departments', onDepartmentCo
       setStudents([profile])
       setPagination(null)
       setRecordCount(1)
-      onRecordCount?.(1)
       setStudentsHaveLoaded(true)
       return profile
     } catch (err) {
       setStudents([])
       setPagination(null)
       setRecordCount(0)
-      onRecordCount?.(0)
       setStudentsHaveLoaded(true)
       if (err.message?.toLowerCase().includes('not found')) {
         setError('')
@@ -499,12 +495,12 @@ export function AdminSectionContent({ initialTab = 'departments', onDepartmentCo
     }
   }
 
-  async function load(requestedPage = page) {
+  async function load(requestedPage = page, refreshDepartments = false) {
     setLoading(true)
     setError('')
     setDepartmentLoadFailed(false)
     try {
-      await loadDepartmentOptions()
+      await loadDepartmentOptions(refreshDepartments || tab === 'departments')
       if (tab === 'staff') {
         const staffSearch = appliedSearch.trim()
         if (isProfileId(staffSearch)) {
@@ -523,7 +519,6 @@ export function AdminSectionContent({ initialTab = 'departments', onDepartmentCo
         setPagination(result.pagination)
         const total = getProfileTotal(result.pagination, result.staff.length)
         setRecordCount(total)
-        onRecordCount?.(total)
         setStaffHasLoaded(true)
       } else if (tab === 'students') {
         const studentSearch = appliedSearch.trim()
@@ -543,7 +538,6 @@ export function AdminSectionContent({ initialTab = 'departments', onDepartmentCo
         setPagination(result.pagination)
         const total = getProfileTotal(result.pagination, result.students.length)
         setRecordCount(total)
-        onRecordCount?.(total)
         setStudentsHaveLoaded(true)
       } else {
         setPagination(null)
@@ -558,11 +552,11 @@ export function AdminSectionContent({ initialTab = 'departments', onDepartmentCo
   }
 
   useEffect(() => {
-    if (skipPageLoad.current) {
-      skipPageLoad.current = false
-      return
-    }
-    load()
+    if (tab === 'departments') load()
+  }, [tab])
+
+  useEffect(() => {
+    if (tab !== 'departments') load()
   }, [tab, page, appliedSearch])
 
   useEffect(() => {
@@ -576,6 +570,8 @@ export function AdminSectionContent({ initialTab = 'departments', onDepartmentCo
     setAppliedSearch(query)
     setDepartmentListSearch(query)
     setAppliedDepartmentSearch(query)
+    setPage(1)
+    setDepartmentPage(1)
   }, [searchParams, setSearchParams])
 
   useEffect(() => {
@@ -594,6 +590,17 @@ export function AdminSectionContent({ initialTab = 'departments', onDepartmentCo
     })
   const filteredStaff = staff.filter(item => matchesRecordSearch(item, appliedSearch))
   const filteredStudents = students.filter(item => matchesRecordSearch(item, appliedSearch))
+  const departmentTotalPages = Math.ceil(filteredDepartments.length / 10)
+  const currentDepartmentPage = Math.min(departmentPage, Math.max(departmentTotalPages, 1))
+  const visibleDepartments = filteredDepartments.slice((currentDepartmentPage - 1) * 10, currentDepartmentPage * 10)
+  const profileTotalPages = Number(pagination?.totalPages) || Math.ceil(recordCount / 10)
+  const currentProfilePage = Number(pagination?.currentPage) || page
+
+  useEffect(() => {
+    if (departmentPage > Math.max(departmentTotalPages, 1)) {
+      setDepartmentPage(Math.max(departmentTotalPages, 1))
+    }
+  }, [departmentPage, departmentTotalPages])
 
   function persistSearchQuery(query) {
     const nextParams = new URLSearchParams()
@@ -622,12 +629,14 @@ export function AdminSectionContent({ initialTab = 'departments', onDepartmentCo
     const query = departmentListSearch.trim()
     setDepartmentListSearch(query)
     setAppliedDepartmentSearch(query)
+    setDepartmentPage(1)
     persistSearchQuery(query)
   }
 
   function clearDepartmentListSearch() {
     setDepartmentListSearch('')
     setAppliedDepartmentSearch('')
+    setDepartmentPage(1)
     persistSearchQuery('')
   }
 
@@ -705,11 +714,7 @@ export function AdminSectionContent({ initialTab = 'departments', onDepartmentCo
   }
 
   async function refreshStaffAfterAdd() {
-    if (page !== 1) {
-      skipPageLoad.current = true
-      setPage(1)
-    }
-    await load(1)
+    await load(page)
   }
 
   async function submitDepartment(e) {
@@ -770,8 +775,9 @@ export function AdminSectionContent({ initialTab = 'departments', onDepartmentCo
     setBusy(true)
     setError('')
     try {
-      await api.updateDepartment(department._id, { activityStatus: isActive })
-      departmentDetailsCacheRef.current.delete(department._id)
+      const departmentId = department._id ?? department.id
+      await api.updateDepartment(departmentId, { activityStatus: isActive })
+      departmentDetailsCacheRef.current.delete(departmentId)
       await load()
       if (isActive) showSuccess('Department activated successfully.')
       else showSuccess('Department deactivated successfully.')
@@ -1157,64 +1163,70 @@ export function AdminSectionContent({ initialTab = 'departments', onDepartmentCo
         <div className="office-department-stack">
           {tab === 'departments' && (
             <>
-              <div className="office-department-action-row">
-                <button
-                  ref={departmentAddButtonRef}
-                  className="btn p office-department-add-button"
-                  type="button"
-                  onClick={openAddDepartment}
-                >
-                  Add department
-                </button>
-              </div>
               <SectionSearchCard
                 id="department-list-search"
                 label="Search departments"
-                placeholder="Search by name, code, ID…"
+                placeholder="Search by name, code, ID..."
                 value={departmentListSearch}
                 onChange={setDepartmentListSearch}
                 onSubmit={applyDepartmentListSearch}
                 active={departmentSearchActive}
                 onClear={clearDepartmentListSearch}
+                onAdd={openAddDepartment}
+                addLabel="Add Department"
+                addRef={departmentAddButtonRef}
               />
-              <p className="office-department-result-count" role="status" aria-live="polite">
-                Total {departments.length} · Showing {filteredDepartments.length} of {departments.length}
-              </p>
               <div className="office-department-list" aria-label="Department list">
-                {filteredDepartments.map(department => (
+                {visibleDepartments.map(department => {
+                  const isActive = departmentActiveStatus(department) !== false
+                  const departmentId = department._id ?? department.id
+                  return (
                   <article key={department._id ?? department.id} className="office-staff-member admin-staff-card office-department-row">
-                    <div className="admin-staff-card-heading">
+                    <div className="admin-record-copy">
                       <div>
                         {hasDepartmentValue(department.name) && <b>{department.name}</b>}
                         {hasDepartmentValue(department.code) && <span className="text-(--muted)"> ({department.code})</span>}
                       </div>
-                      <StatusBadge isActive={department.isActive !== false} />
                     </div>
-                    <div className="admin-staff-actions">
-                      <button className="btn g sm" type="button" disabled={busy} onClick={event => viewDepartment(department, event)}>View</button>
-                      <button className="btn g sm" type="button" disabled={busy} onClick={event => editDepartment(department._id ?? department.id, event)}>Edit</button>
-                      <button className="btn p sm" type="button" disabled={busy} onClick={() => setDepartmentStatus(department, department.isActive === false)}>
-                        {department.isActive === false ? 'Activate' : 'Deactivate'}
-                      </button>
+                    <div className="admin-record-actions">
+                      <div className="admin-staff-actions">
+                        <button className="btn g sm" type="button" disabled={busy} onClick={event => viewDepartment(department, event)}>View Details</button>
+                        <button className="btn g sm" type="button" disabled={busy} onClick={event => editDepartment(departmentId, event)}>Edit</button>
+                        <button className="btn p sm" type="button" disabled={busy} onClick={() => setDepartmentStatus(department, !isActive)}>
+                          {isActive ? 'Deactivate' : 'Activate'}
+                        </button>
+                      </div>
+                      <StatusBadge isActive={isActive} />
                     </div>
                   </article>
-                ))}
+                  )
+                })}
                 {!filteredDepartments.length && (departmentSearchActive ? (
                   <p className="office-department-no-results">
                     No departments match your search.
-                    <button className="office-department-clear" type="button" onClick={clearDepartmentListSearch}>Clear</button>
                   </p>
                 ) : !departments.length ? <p className="text-sm text-(--muted)">No departments found.</p> : null)}
               </div>
+              {departmentTotalPages > 1 && (
+                <nav className="office-pagination" aria-label="Department pages">
+                  <button className="btn g sm" type="button" disabled={currentDepartmentPage <= 1} onClick={() => setDepartmentPage(value => value - 1)}>Previous</button>
+                  <div className="office-pagination-numbers">
+                    {Array.from({ length: departmentTotalPages }, (_, index) => index + 1).map(pageNumber => (
+                      <button
+                        key={pageNumber}
+                        className={`btn g sm office-page-number${currentDepartmentPage === pageNumber ? ' is-current' : ''}`}
+                        type="button"
+                        aria-current={currentDepartmentPage === pageNumber ? 'page' : undefined}
+                        onClick={() => setDepartmentPage(pageNumber)}
+                      >
+                        {pageNumber}
+                      </button>
+                    ))}
+                  </div>
+                  <button className="btn g sm" type="button" disabled={currentDepartmentPage >= departmentTotalPages} onClick={() => setDepartmentPage(value => value + 1)}>Next</button>
+                </nav>
+              )}
             </>
-          )}
-
-          {tab === 'staff' && (
-            <div className="office-department-action-row">
-              <button ref={addStaffButtonRef} className="btn p office-department-add-button" type="button" onClick={() => setShowAddStaff(true)}>
-                Add Staff Member
-              </button>
-            </div>
           )}
 
           {tab !== 'departments' && (
@@ -1222,36 +1234,34 @@ export function AdminSectionContent({ initialTab = 'departments', onDepartmentCo
               <SectionSearchCard
                 id={`${tab}-list-search`}
                 label={tab === 'staff' ? 'Search staff' : 'Search students'}
-                placeholder={tab === 'staff'
-                  ? 'Search by name, ID, email, phone…'
-                  : 'Search by name, ID, PRN, email, phone…'}
+                placeholder={tab === 'staff' ? 'Search staff...' : 'Search students...'}
                 value={search}
                 onChange={setSearch}
                 onSubmit={applyManagementSearch}
                 active={managementSearchActive}
                 onClear={clearManagementSearch}
+                onAdd={tab === 'staff' ? () => setShowAddStaff(true) : undefined}
+                addLabel={tab === 'staff' ? 'Add Staff' : undefined}
+                addRef={tab === 'staff' ? addStaffButtonRef : undefined}
               />
-              <p className="office-department-result-count" role="status" aria-live="polite">
-                Total {recordCount} · Showing {tab === 'staff' ? filteredStaff.length : filteredStudents.length} of {recordCount}
-              </p>
             </>
           )}
 
-          {tab === 'staff' && (filteredStaff.length ? filteredStaff.map(item => (
-            <div key={item._id} className="office-staff-member admin-staff-card">
-              <div className="admin-staff-card-heading">
-                <div>
-                  <p className="font-semibold">{item.name}</p>
-                  <p className="admin-staff-designation">{item.designation || 'Staff'}</p>
+          {tab === 'staff' && (filteredStaff.length ? filteredStaff.slice(0, 10).map(item => (
+            <article key={item._id} className="office-staff-member admin-staff-card admin-record-card">
+              <div className="admin-record-copy">
+                <p className="font-semibold">{item.name}</p>
+                <p className="admin-staff-designation">{item.designation || 'Staff'}</p>
+              </div>
+              <div className="admin-record-actions">
+                <div className="admin-staff-actions">
+                  <button className="btn g sm" type="button" disabled={busy} onClick={event => viewStaff(item._id, event)}>View Details</button>
+                  <button className="btn g sm" type="button" disabled={busy} onClick={event => { editTriggerRef.current = event.currentTarget; editStaff(item._id) }}>Edit</button>
+                  <button className="btn p sm" type="button" disabled={busy} onClick={() => setProfileStatus('staff', item, !item.isActive)}>{item.isActive ? 'Deactivate' : 'Activate'}</button>
                 </div>
                 <StatusBadge isActive={Boolean(item.isActive)} />
               </div>
-              <div className="admin-staff-actions">
-                <button className="btn g sm" type="button" disabled={busy} onClick={event => viewStaff(item._id, event)}>View</button>
-                <button className="btn g sm" type="button" disabled={busy} onClick={event => { editTriggerRef.current = event.currentTarget; editStaff(item._id) }}>Edit</button>
-                <button className="btn p sm" type="button" disabled={busy} onClick={() => setProfileStatus('staff', item, !item.isActive)}>{item.isActive ? 'Deactivate' : 'Activate'}</button>
-              </div>
-            </div>
+            </article>
           )) : staffHasLoaded && (
             <p className="office-department-no-results">
               {managementSearchActive ? 'No staff members match your search.' : 'No staff members found.'}
@@ -1259,21 +1269,21 @@ export function AdminSectionContent({ initialTab = 'departments', onDepartmentCo
             </p>
           ))}
 
-          {tab === 'students' && filteredStudents.map(item => (
-            <div key={item._id} className="office-staff-member admin-staff-card admin-student-card">
-              <div className="admin-staff-card-heading">
-                <div>
-                  {hasDepartmentValue(item.name) && <p className="font-semibold">{item.name}</p>}
-                  {hasDepartmentValue(item.prn) && <p className="admin-staff-designation">{item.prn}</p>}
+          {tab === 'students' && filteredStudents.slice(0, 10).map(item => (
+            <article key={item._id} className="office-staff-member admin-staff-card admin-student-card admin-record-card">
+              <div className="admin-record-copy">
+                {hasDepartmentValue(item.name) && <p className="font-semibold">{item.name}</p>}
+                {hasDepartmentValue(item.prn) && <p className="admin-staff-designation">{item.prn}</p>}
+              </div>
+              <div className="admin-record-actions">
+                <div className="admin-staff-actions">
+                  <button className="btn g sm" type="button" disabled={busy} onClick={event => viewStudent(item._id, event)}>View Details</button>
+                  <button className="btn g sm" type="button" disabled={busy} onClick={event => editStudent(item._id, event)}>Edit</button>
+                  <button className="btn p sm" type="button" disabled={busy} onClick={() => setProfileStatus('student', item, !item.isActive)}>{item.isActive ? 'Deactivate' : 'Activate'}</button>
                 </div>
                 <StatusBadge isActive={Boolean(item.isActive)} />
               </div>
-              <div className="admin-staff-actions">
-                <button className="btn g sm" type="button" disabled={busy} onClick={event => viewStudent(item._id, event)}>View</button>
-                <button className="btn g sm" type="button" disabled={busy} onClick={event => editStudent(item._id, event)}>Edit</button>
-                <button className="btn p sm" type="button" disabled={busy} onClick={() => setProfileStatus('student', item, !item.isActive)}>{item.isActive ? 'Deactivate' : 'Activate'}</button>
-              </div>
-            </div>
+            </article>
           ))}
           {tab === 'students' && !filteredStudents.length && studentsHaveLoaded && (
             <p className="office-department-no-results">
@@ -1282,12 +1292,24 @@ export function AdminSectionContent({ initialTab = 'departments', onDepartmentCo
             </p>
           )}
 
-          {pagination && pagination.totalPages > 1 && (
-            <div className="flex items-center justify-between">
-              <button className="btn g sm" type="button" disabled={page <= 1} onClick={() => setPage(value => value - 1)}>Previous</button>
-              <span className="text-sm">Page {pagination.currentPage} of {pagination.totalPages}</span>
-              <button className="btn g sm" type="button" disabled={page >= pagination.totalPages} onClick={() => setPage(value => value + 1)}>Next</button>
-            </div>
+          {tab !== 'departments' && profileTotalPages > 1 && (
+            <nav className="office-pagination" aria-label={`${tab === 'staff' ? 'Staff' : 'Student'} pages`}>
+              <button className="btn g sm" type="button" disabled={currentProfilePage <= 1} onClick={() => setPage(value => value - 1)}>Previous</button>
+              <div className="office-pagination-numbers">
+                {Array.from({ length: profileTotalPages }, (_, index) => index + 1).map(pageNumber => (
+                  <button
+                    key={pageNumber}
+                    className={`btn g sm office-page-number${currentProfilePage === pageNumber ? ' is-current' : ''}`}
+                    type="button"
+                    aria-current={currentProfilePage === pageNumber ? 'page' : undefined}
+                    onClick={() => setPage(pageNumber)}
+                  >
+                    {pageNumber}
+                  </button>
+                ))}
+              </div>
+              <button className="btn g sm" type="button" disabled={currentProfilePage >= profileTotalPages} onClick={() => setPage(value => value + 1)}>Next</button>
+            </nav>
           )}
         </div>
       )}

@@ -412,9 +412,6 @@ export default function Auth() {
       <section className="auth-right" aria-labelledby="auth-heading">
         <div className="auth-card">
           <h2 id="auth-heading" className="auth-card-title">Welcome to CampusDesk</h2>
-          <p className="auth-card-subtitle">
-            Log in with your college account, or create a student account.
-          </p>
           <nav className="auth-tabs" aria-label="Account options">
             <Link to="/login"        aria-current={!signup ? 'page' : undefined}>Log in</Link>
             <Link to="/login?signup" aria-current={ signup ? 'page' : undefined}>Create account</Link>
