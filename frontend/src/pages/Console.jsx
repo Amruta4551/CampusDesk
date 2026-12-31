@@ -1674,6 +1674,21 @@ export default function Console({ user }) {
                   Icon: FileText,
                   to: '/office/documents',
                 },
+
+                  {
+                  label: 'Student Applications',
+                  description: 'View and manage student applications',
+                  Icon: ClipboardCheck,
+                  to: '/office/applications',
+                },
+                {
+                  label: 'Issued Documents',
+                  description: 'View and manage issued documents',
+                  Icon: PackageCheck,
+                  to: '/office/issued-documents',
+                },
+
+
               ].map(({ label, description, Icon, to }) => (
                 <Link key={label} className="admin-launch-card" to={to}>
                   <span className="admin-launch-icon"><Icon size={22} aria-hidden="true" /></span>

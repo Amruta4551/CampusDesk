@@ -12,9 +12,11 @@ export const ROLES  = ['staff', 'hod', 'principal']
 
 // ── shared fetch helper ─────────────────────────────────────────────
 async function req(method, path, body) {
+  const isFormData = body instanceof FormData
   const route = path.replace(/\/+$/, '') || '/'
   let url = `${BASE}${route}`
-  if (method === 'GET' && body && typeof body === 'object') {
+
+  if (method === 'GET' && body && typeof body === 'object' && !isFormData) {
     const params = new URLSearchParams()
     Object.entries(body).forEach(([key, value]) => {
       if (value !== undefined && value !== null && value !== '') params.set(key, String(value))
@@ -22,12 +24,15 @@ async function req(method, path, body) {
     const query = params.toString()
     if (query) url += `?${query}`
   }
+
   const opts = {
     method,
     credentials: 'include',           // send / receive HTTP-only auth cookie
-    headers: { 'Content-Type': 'application/json' },
+    headers: isFormData ? {} : { 'Content-Type': 'application/json' },
   }
-  if (body !== undefined && method !== 'GET') opts.body = JSON.stringify(body)
+  if (body !== undefined && method !== 'GET') {
+    opts.body = isFormData ? body : JSON.stringify(body)
+  }
 
   let res
   try {
@@ -55,9 +60,6 @@ async function req(method, path, body) {
 }
 
 // ── normalise the user object from the backend ──────────────────────
-// The backend returns { data: { name, role, email, studentProfile, staffProfile, ... } }
-// Profile sub-objects may contain name. We flatten to a consistent shape
-// so the rest of the frontend can always read user.name and user.role directly.
 function normaliseUser(raw) {
   if (!raw) return null
   const profile = raw.studentProfile || raw.staffProfile || raw.profile || {}
@@ -114,10 +116,9 @@ const api = {
   STAGES,
   ROLES,
 
-  // 5.5 — restore session on page load / refresh
+  // ── Auth ─────────────────────────────────────────────────────────
   session: () => req('GET', '/auth/me').then(userFromAuthResponse).catch(() => null),
 
-  // 5.4 — sign in (students, staff, admin)
   login: async ({ email, password }) => {
     const raw = await req('POST', '/auth/signin', { email: email.trim().toLowerCase(), password })
     const user = userFromAuthResponse(raw)
@@ -130,12 +131,6 @@ const api = {
     return authenticatedUser
   },
 
-  // 5.1 — student self-registration
-  // Backend: POST /api/auth/signup/student
-  // Fields: email, password, name, phone, departmentId, prn,
-  //         currentYear (number), admissionYear (number), passoutYear (number)
-  // Note: 'role' must NOT be sent; backend assigns "student".
-  // Note: student account starts inactive; admin must activate it.
   signup: d => req('POST', '/auth/signup/student', {
     email:         d.email.trim().toLowerCase(),
     password:      d.password,
@@ -148,35 +143,18 @@ const api = {
     passoutYear:   Number(d.passoutYear),
   }),
 
-  // 5.6 — sign out
   logout: () => req('GET', '/auth/signout'),
 
-  // 5.7 — request a password-reset email
-  // Backend: POST /api/auth/request-reset-password-link  body: { email }
-  // Always returns 200 regardless of whether the email exists.
   requestPasswordReset: ({ email }) =>
     req('POST', '/auth/request-reset-password-link', { email: email.trim().toLowerCase() }),
 
-  // 5.8 — submit the new password from the reset-link page
-  // Backend: POST /api/auth/reset-password  body: { token, password, confirmPassword }
-  // token comes from ?token= in the URL (extracted by the ResetPassword page)
   resetPassword: ({ token, password, confirmPassword }) =>
     req('POST', '/auth/reset-password', { token, password, confirmPassword }),
 
-  // 5.3 — staff sets their initial password from invitation link
-  // Backend: POST /api/auth/staff/create-password  body: { token, password, confirmPassword }
-  // token comes from ?token= in the URL (extracted by the CreatePassword page)
   createPassword: ({ token, password, confirmPassword }) =>
     req('POST', '/auth/staff/create-password', { token, password, confirmPassword }),
 
-
-// **** Department Functions ****
-  // 4 — fetch departments + designations for the Add Staff form
-  // Backend: GET /api/department
-  // Returns: { departments: [...], designations: [...] }
-  // The frontend must NOT hardcode designations; use this response.
-
-  // Fetch all departments and designations
+  // ── Departments ──────────────────────────────────────────────────
   getDepartments: async () => {
     const response = await req('GET', '/department/')
     const data = response?.data ?? response
@@ -188,14 +166,12 @@ const api = {
     return { departments: data.departments, designations: data.designations }
   },
 
-  // Fetch a single department by id
   getDepartment: async id => {
     const response = await req('GET', `/department/${id}`)
     const data = response?.data ?? response
     return data?.department ?? data
   },
 
-  // Create a department
   createDepartment: async ({ name, code }) => {
     const response = await req('POST', '/department/', {
       name: name.trim(),
@@ -205,7 +181,6 @@ const api = {
     return data?.department ?? data
   },
 
-  // Update a department
   updateDepartment: async (id, fields) => {
     const payload = { ...fields }
     if (typeof payload.name === 'string') payload.name = payload.name.trim()
@@ -216,13 +191,7 @@ const api = {
     return data?.department ?? data
   },
 
-  // 5.2 — admin creates a staff account (sends invitation email)
-  // Backend: POST /api/auth/signup/staff
-  // Fields: email, name, phone, designation, departmentId
-  // Note: 'role' must NOT be sent; backend assigns "staff".
-  // Note: backend emails a password-setup link; no password in this request.
-
-  // add a new staff member (admin only)
+  // ── Staff ────────────────────────────────────────────────────────
   addStaff: d => req('POST', '/auth/signup/staff', {
     email:        d.email.trim().toLowerCase(),
     name:         d.name.trim(),
@@ -231,14 +200,12 @@ const api = {
     departmentId: d.departmentId,
   }),
 
-  // get staff profile (for the logged-in staff member)
   getStaffProfile: async () => {
     const response = await req('GET', '/staff/me')
     const profile = response?.staff ?? response
     return profile ? userFromProfile(profile) : null
   },
 
-  // get staff list (for admin / HOD)
   getStaffList: async (params = {}) => {
     const query = {}
     if (params.page) query.page = params.page
@@ -260,35 +227,29 @@ const api = {
     }
   },
 
-  // get a single staff member by ID (for admin)
   getStaff: async id => {
     if (!id) throw new Error('Staff ID is required.')
-
     const response = await req('GET', `/staff/${id}`)
     const profile = response?.staff ?? response
     return profile ? userFromProfile(profile) : null
   },
 
-  //get a single staff member by email (for admin)
   updateStaff: async (id, fields) => {
     if (!id) throw new Error('Staff ID is required.')
-
     const response = await req('PUT', `/staff/${id}`, fields)
     const profile = response?.staff ?? response
     return profile ? userFromProfile(profile) : null
   },
 
-  // set a staff member's active/inactive status (for admin)
   setStaffStatus: async (id, isActive) => {
     if (!id) throw new Error('Staff ID is required.')
     if (typeof isActive !== 'boolean') {
       throw new Error('Staff status must be true or false.')
     }
-
     return req('PATCH', `/staff/${id}/status`, { isActive })
   },
 
-  // get student
+  // ── Students ─────────────────────────────────────────────────────
   getStudentList: async (params = {}) => {
     const query = {}
     if (params.page) query.page = params.page
@@ -306,18 +267,21 @@ const api = {
       pagination: response.pagination,
     }
   },
+
   getStudent: async id => {
     if (!id) throw new Error('Student ID is required.')
     const response = await req('GET', `/student/${id}`)
     const student = response?.student ?? response
     return student ? userFromProfile(student) : null
   },
+
   updateStudent: async (id, fields) => {
     if (!id) throw new Error('Student ID is required.')
     const response = await req('PUT', `/student/${id}`, fields)
     const student = response?.student ?? response
     return student ? userFromProfile(student) : null
   },
+
   setStudentStatus: async (id, isActive) => {
     if (!id) throw new Error('Student ID is required.')
     if (typeof isActive !== 'boolean') {
@@ -326,18 +290,243 @@ const api = {
     return req('PATCH', `/student/${id}/status`, { isActive })
   },
 
-  // ── document-request operations ──────────────────────────────────
-  // NOTE: These routes are NOT yet implemented in the backend.
-  // They return empty stubs so the frontend loads without errors.
-  // Replace each stub with a real req() call once the backend implements it.
+  // ── Documents & Field Types ──────────────────────────────────────
+  getFieldTypes: async () => {
+    const response = await req('GET', '/field-types')
+    const data = response?.data ?? response
+    const list = Array.isArray(data) ? data : (data?.fieldTypes || data?.fieldtypes || [])
+    return list.filter(ft => ft && ft.isActive !== false)
+  },
 
+  getDocuments: async (params = {}) => {
+    const query = {}
+    if (typeof params === 'string') {
+      if (params.trim()) query.search = params.trim()
+    } else {
+      if (params.page) query.page = params.page
+      if (params.limit) query.limit = params.limit
+      if (params.search?.trim()) query.search = params.search.trim()
+      if (params.isActive === true || params.isActive === false ||
+          params.isActive === 'true' || params.isActive === 'false') {
+        query.isActive = String(params.isActive)
+      }
+    }
+    const response = await req('GET', '/document', query)
+    const data = response?.data ?? response
+    return {
+      documents: Array.isArray(data) ? data : (data?.documents || []),
+      pagination: data?.pagination,
+    }
+  },
+
+  getDocument: async id => {
+    if (!id) throw new Error('Document ID is required.')
+    const response = await req('GET', `/document/${id}`)
+    const data = response?.data ?? response
+    return data?.document ?? data
+  },
+
+  // Student: load dynamic form fields configured by Admin
+  getDocumentForm: async id => {
+    if (!id) throw new Error('Document ID is required.')
+    const response = await req('GET', `/document/${id}/form`)
+    const data = response?.data ?? response
+    return data?.document ?? data
+  },
+
+  createDocument: async payload => {
+    const response = await req('POST', '/document', payload)
+    const data = response?.data ?? response
+    return data?.document ?? data
+  },
+
+  setDocumentStatus: async (id, isActive) => {
+    if (!id) throw new Error('Document ID is required.')
+    if (typeof isActive !== 'boolean') {
+      throw new Error('Document status must be true or false.')
+    }
+    return req('PATCH', `/document/${id}/status`, { isActive })
+  },
+
+  // ── Applications (Student, Staff, Admin) ─────────────────────────
+  // Student: submit a new application (plain JSON when no files; FormData only when files are attached)
+  submitApplication: async ({ documentId, deliveryMode, formData = {}, files = {} }) => {
+    if (!documentId) throw new Error('Document ID is required.')
+    if (!['SOFT_COPY', 'HARD_COPY'].includes(deliveryMode)) {
+      throw new Error('Delivery mode must be SOFT_COPY or HARD_COPY.')
+    }
+    const fileEntries = Object.entries(files || {}).filter(([, file]) => file instanceof File)
+    let body
+    if (fileEntries.length > 0) {
+      body = new FormData()
+      body.append('documentId', documentId)
+      body.append('deliveryMode', deliveryMode)
+      body.append('formData', JSON.stringify(formData))
+      fileEntries.forEach(([fieldKey, file]) => body.append(fieldKey, file))
+    } else {
+      body = { documentId, deliveryMode, formData }
+    }
+    const response = await req('POST', '/application', body)
+    const data = response?.data ?? response
+    return {
+      application: data?.application ?? null,
+      tasks: data?.tasks || [],
+    }
+  },
+
+  // Student: list own submitted applications
+  getMyApplications: async (params = {}) => {
+    const query = {}
+    if (params.page) query.page = params.page
+    if (params.limit) query.limit = params.limit
+    if (params.status) query.status = params.status
+    const response = await req('GET', '/application/my', query)
+    const data = response?.data ?? response
+    return {
+      applications: Array.isArray(data) ? data : (data?.applications || []),
+      pagination: data?.pagination || null,
+    }
+  },
+
+  // Student: cancel a pending application before any stage acts on it
+  cancelApplication: async applicationId => {
+    if (!applicationId) throw new Error('Application ID is required.')
+    const response = await req('POST', `/application/${applicationId}/cancel`)
+    const data = response?.data ?? response
+    return data?.application ?? data
+  },
+
+  // Admin / Staff: list accessible applications
+  getApplications: async (params = {}) => {
+    const query = {}
+    if (params.page) query.page = params.page
+    if (params.limit) query.limit = params.limit
+    if (params.status) query.status = params.status
+    if (params.documentId) query.documentId = params.documentId
+    if (params.taskStatus) query.taskStatus = params.taskStatus
+
+    const response = await req('GET', '/application', query)
+    const data = response?.data ?? response
+    return {
+      applications: Array.isArray(data) ? data : (data?.applications || []),
+      pagination: data?.pagination || null,
+    }
+  },
+
+  getApplicationById: async id => {
+    if (!id) throw new Error('Application ID is required.')
+    const response = await req('GET', `/application/${id}`)
+    const data = response?.data ?? response
+    return data?.application ?? data
+  },
+
+  getApplicationTasks: async id => {
+    if (!id) throw new Error('Application ID is required.')
+    const response = await req('GET', `/application/${id}/tasks`)
+    const data = response?.data ?? response
+    return data?.tasks || []
+  },
+
+  getApplicationHistory: async id => {
+    if (!id) throw new Error('Application ID is required.')
+    const response = await req('GET', `/application/${id}/history`)
+    const data = response?.data ?? response
+    return data?.history || []
+  },
+
+  // ── Approval Tasks (Staff / Admin) ───────────────────────────────
+  // List pending or completed tasks routed to the logged-in user
+  getMyApprovalTasks: async (params = {}) => {
+    const query = {}
+    if (params.page) query.page = params.page
+    if (params.limit) query.limit = params.limit
+    if (params.status) query.status = params.status
+    const response = await req('GET', '/approval-tasks/my', query)
+    const data = response?.data ?? response
+    return {
+      tasks: Array.isArray(data) ? data : (data?.tasks || []),
+      pagination: data?.pagination || null,
+    }
+  },
+
+  // Open full student form & uploaded ID proof details for one task
+  getApprovalTaskById: async taskId => {
+    if (!taskId) throw new Error('Task ID is required.')
+    const response = await req('GET', `/approval-tasks/${taskId}`)
+    const data = response?.data ?? response
+    return data?.task ?? data
+  },
+
+  // Approve current stage (remarks optional)
+  approveTask: async (taskId, remarks = '') => {
+    if (!taskId) throw new Error('Task ID is required.')
+    const trimmed = typeof remarks === 'string' ? remarks.trim() : ''
+    return req('POST', `/approval-tasks/${taskId}/approve`, trimmed ? { remarks: trimmed } : {})
+  },
+
+  // Reject current stage (remarks required)
+  rejectTask: async (taskId, remarks) => {
+    if (!taskId) throw new Error('Task ID is required.')
+    const trimmed = typeof remarks === 'string' ? remarks.trim() : ''
+    if (!trimmed) throw new Error('Please enter a reason for rejection.')
+    return req('POST', `/approval-tasks/${taskId}/reject`, { remarks: trimmed })
+  },
+
+  // ── Issuance, PDF & Hard-Copy OTP ────────────────────────────────
+  // Student: list own issued documents (soft copies + hard-copy pickup records)
+  getMyIssuedDocuments: async () => {
+    const response = await req('GET', '/issuance/my')
+    const data = response?.data ?? response
+    return Array.isArray(data) ? data : (data?.issuedDocuments || [])
+  },
+
+  // Student: generate a 6-digit pickup OTP (valid for 30 minutes)
+  generateCollectionOtp: async issuedDocumentId => {
+    if (!issuedDocumentId) throw new Error('Issued Document ID is required.')
+    return req('POST', `/issuance/${issuedDocumentId}/generate-otp`)
+  },
+
+  // Final-stage Staff / Admin: generate & issue soft-copy PDF
+  issueSoftCopy: async applicationId => {
+    if (!applicationId) throw new Error('Application ID is required.')
+    return req('POST', `/issuance/applications/${applicationId}/soft-copy`)
+  },
+
+  // Final-stage Staff / Admin: mark hard-copy ready for pickup
+  issueHardCopy: async applicationId => {
+    if (!applicationId) throw new Error('Application ID is required.')
+    return req('POST', `/issuance/applications/${applicationId}/hard-copy`)
+  },
+
+  // Final-stage Staff / Admin: verify student's 6-digit pickup OTP
+  verifyCollectionOtp: async (issuedDocumentId, otp) => {
+    if (!issuedDocumentId) throw new Error('Issued Document ID is required.')
+    return req('POST', `/issuance/${issuedDocumentId}/verify-otp`, { otp })
+  },
+
+  getIssuedDocumentById: async issuedDocumentId => {
+    if (!issuedDocumentId) throw new Error('Issued Document ID is required.')
+    const response = await req('GET', `/issuance/${issuedDocumentId}`)
+    const data = response?.data ?? response
+    return data?.issuedDocument ?? data
+  },
+
+  // Public QR / Document ID verification lookup
+  verifyIssuedDocument: async documentId => {
+    if (!documentId?.trim()) throw new Error('Document Number or Verification ID is required.')
+    return req('GET', `/issuance/issued/verify/${encodeURIComponent(documentId.trim())}`)
+  },
+
+  getIssuedDocumentDownloadUrl: issuedDocumentId =>
+    `${BASE}/issuance/${issuedDocumentId}/download`,
+
+  // ── legacy stubs (kept safe so older views do not crash) ─────────
   requests:    () => Promise.resolve([]),
-  create:      ()  => Promise.resolve(null),
-  advance:     ()  => Promise.resolve(null),
-  reject:      ()  => Promise.resolve(null),
-  collect:     ()  => Promise.resolve(null),
+  create:      () => Promise.resolve(null),
+  advance:     () => Promise.resolve(null),
+  reject:      () => Promise.resolve(null),
+  collect:     () => Promise.resolve(null),
 
-  // ── user-management operations ───────────────────────────────────
   students: async (params = {}) => {
     const result = await api.getStudentList(params)
     return result.students.map(student => ({
@@ -347,7 +536,7 @@ const api = {
       approved: student.isActive ? 3 : 0,
     }))
   },
-  approve:     ()  => Promise.resolve(null),
+  approve:     () => Promise.resolve(null),
   staffList: async (params = {}) => {
     const result = await api.getStaffList(params)
     return result.staff.map(staff => ({
@@ -360,21 +549,13 @@ const api = {
       isActive: staff.isActive,
     }))
   },
-  updatePhone: ()  => Promise.resolve(null),
-
-  // ── notifications ────────────────────────────────────────────────
-  // NOTE: Not yet implemented in the backend — returning empty stubs.
+  updatePhone: () => Promise.resolve(null),
 
   notifications:     () => Promise.resolve([]),
   readNotifications: () => Promise.resolve(null),
-
-  // ── public document verification ─────────────────────────────────
-  // NOTE: Not yet implemented in the backend — returning null stub.
-
-  verify: () => Promise.resolve(null),
+  verify:            () => Promise.resolve(null),
 
   // ── AI assistant ─────────────────────────────────────────────────
-  // Uses VITE_API_URL (the separate assistant server), not VITE_API_BASE_URL.
   ask: async ({ question, history = [] }) => {
     const assistantBase = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '')
     let response

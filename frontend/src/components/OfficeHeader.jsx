@@ -12,7 +12,9 @@ export default function OfficeHeader({ user }) {
   useEffect(() => {
     if (!profileMenu) return undefined
     const closeOutside = event => {
-      if (profileMenuRef.current && !profileMenuRef.current.contains(event.target)) setProfileMenu(false)
+      if (profileMenuRef.current && !profileMenuRef.current.contains(event.target)) {
+        setProfileMenu(false)
+      }
     }
     const closeWithEscape = event => {
       if (event.key === 'Escape') setProfileMenu(false)
@@ -25,16 +27,39 @@ export default function OfficeHeader({ user }) {
     }
   }, [profileMenu])
 
+  const displayName = user?.name?.trim() || user?.email?.trim() || 'User'
+
+  async function handleLogout() {
+    setProfileMenu(false)
+    try {
+      await api.logout()
+    } catch {
+      // Redirect even if the logout request fails (e.g., network drop or 429)
+    } finally {
+      go('/')
+    }
+  }
+
   return (
     <Header className="office-header">
       <div className="office-profile-menu" ref={profileMenuRef}>
-        <button className="office-profile-trigger" type="button" aria-expanded={profileMenu} onClick={() => setProfileMenu(open => !open)}>
-          <span>{user.name.trim().charAt(0).toUpperCase()}</span><ChevronDown size={16} />
+        <button
+          className="office-profile-trigger"
+          type="button"
+          aria-expanded={profileMenu}
+          onClick={() => setProfileMenu(open => !open)}
+        >
+          <span>{displayName.charAt(0).toUpperCase()}</span>
+          <ChevronDown size={16} />
         </button>
-        {profileMenu && <div className="office-profile-dropdown">
-          <b>{user.name}</b>
-          <button type="button" onClick={async () => { setProfileMenu(false); await api.logout(); go('/') }}><LogOut size={14} /> Log out</button>
-        </div>}
+        {profileMenu && (
+          <div className="office-profile-dropdown">
+            <b>{displayName}</b>
+            <button type="button" onClick={handleLogout}>
+              <LogOut size={14} /> Log out
+            </button>
+          </div>
+        )}
       </div>
     </Header>
   )
