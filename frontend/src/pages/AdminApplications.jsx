@@ -11,7 +11,7 @@ import {
 import api from '../api'
 import OfficeHeader from '../components/OfficeHeader'
 import { useToast } from '../components/Toast'
-import './adminPages.css'
+import './AdminPages.css'
 
 const STATUS_OPTIONS = [
   { value: '', label: 'All Statuses' },

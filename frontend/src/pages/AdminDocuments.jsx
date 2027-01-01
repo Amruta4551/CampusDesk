@@ -4,7 +4,7 @@ import { Plus, X, Trash2, AlertTriangle, CheckCircle2 } from 'lucide-react'
 import api from '../api'
 import OfficeHeader from '../components/OfficeHeader'
 import { useToast } from '../components/Toast'
-import './adminPages.css'
+import './AdminPages.css'
 
 const STUDENT_PROFILE_KEYS = [
   'name',

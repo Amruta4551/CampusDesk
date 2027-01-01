@@ -10,7 +10,7 @@ import {
 } from 'lucide-react'
 import api from '../api'
 import OfficeHeader from '../components/OfficeHeader'
-import './adminPages.css'
+import './AdminPages.css'
 
 const ISSUED_STATUSES = ['ISSUED', 'AWAITING_COLLECTION', 'COLLECTED']
 
