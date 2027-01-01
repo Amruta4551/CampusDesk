@@ -40,11 +40,66 @@ const formatRoleLabel = (value) => {
     .join(' ')
 }
 
+const formatDateTime = (value) => {
+  if (!value) return '—'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return '—'
+  return new Intl.DateTimeFormat('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  }).format(date)
+}
+
+const formatFieldLabel = (key) =>
+  String(key || '')
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/[_-]+/g, ' ')
+    .trim()
+    .replace(/\b\w/g, char => char.toUpperCase())
+
+const getIssuedDocObject = (app) =>
+  app?.issuedDocument && typeof app.issuedDocument === 'object'
+    ? app.issuedDocument
+    : null
+
+const getIssuedDocId = (app) => {
+  const issuedObj = getIssuedDocObject(app)
+  return (
+    issuedObj?._id ||
+    issuedObj?.id ||
+    app?.issuedDocumentId ||
+    app?.issuedDocId ||
+    (typeof app?.issuedDocument === 'string' ? app.issuedDocument : '') ||
+    ''
+  )
+}
+
+const getDocumentNumber = (app) => {
+  const issuedObj = getIssuedDocObject(app)
+  return (
+    issuedObj?.documentNumber ||
+    issuedObj?.docNumber ||
+    app?.documentNumber ||
+    app?.docNumber ||
+    ''
+  )
+}
+
+const getDefaultOtpIdentifier = (app) =>
+  getDocumentNumber(app) || getIssuedDocId(app) || app?._id || ''
+
 const getTaskActionPerson = (task) =>
   task?.approvedBy?.name ||
   task?.actionBy?.name ||
   task?.completedBy?.name ||
   task?.performedBy?.name ||
+  task?.actedBy?.staffProfile?.name ||
+  (task?.actedBy?.role === 'admin' ? 'Admin' : '') ||
+  task?.actedBy?.email ||
   ''
 
 const getTaskAssignedPerson = (task) =>
@@ -128,6 +183,10 @@ function buildProgressSteps(app, rawTasks = [], rawHistory = []) {
     : []
 
   if (tasks.length === 0) {
+    const isExplicitEmptyWorkflow =
+      Array.isArray(app?.document?.approvalWorkflow) &&
+      app.document.approvalWorkflow.length === 0
+
     if (status === 'COLLECTED') {
       return [
         { key: 'sub', label: 'Submitted', subLabel: 'Done', state: 'done', tooltip: 'Application submitted' },
@@ -149,7 +208,7 @@ function buildProgressSteps(app, rawTasks = [], rawHistory = []) {
     if (status === 'APPROVED') {
       return [
         { key: 'sub', label: 'Submitted', subLabel: 'Done', state: 'done', tooltip: 'Application submitted' },
-        { key: 'adm', label: 'Admin', subLabel: 'To issue', state: 'active', tooltip: 'Awaiting admin issuance' },
+        { key: 'iss', label: 'Issue', subLabel: 'To issue', state: 'active', tooltip: 'Ready to be issued by staff or admin' },
       ]
     }
     if (status === 'REJECTED') {
@@ -167,11 +226,13 @@ function buildProgressSteps(app, rawTasks = [], rawHistory = []) {
     return [
       { key: 'sub', label: 'Submitted', subLabel: 'Done', state: 'done', tooltip: 'Application submitted' },
       {
-        key: 'rev',
-        label: 'Review',
-        subLabel: status === 'IN_PROGRESS' ? 'With now' : 'Pending',
+        key: 'direct',
+        label: isExplicitEmptyWorkflow ? 'Direct' : 'Issue',
+        subLabel: isExplicitEmptyWorkflow ? 'No workflow' : 'Ready / Review',
         state: 'active',
-        tooltip: 'Waiting for workflow assignment',
+        tooltip: isExplicitEmptyWorkflow
+          ? 'No approval workflow required — ready for issuance or pickup'
+          : 'No approval stages attached — staff or admin can process',
       },
     ]
   }
@@ -263,10 +324,10 @@ function buildProgressSteps(app, rawTasks = [], rawHistory = []) {
   } else if (status === 'APPROVED') {
     steps.push({
       key: 'outcome',
-      label: 'Admin',
+      label: 'Issue',
       subLabel: 'To issue',
       state: 'active',
-      tooltip: 'All approvals done — awaiting admin issuance',
+      tooltip: 'All approvals done — ready to be issued by staff or admin',
     })
   } else if (status === 'CANCELLED') {
     steps.push({
@@ -354,7 +415,7 @@ const getConnectorColor = (prevState) => {
 
 export default function AdminApplications({ user }) {
   const navigate = useNavigate()
-  const { showSuccess, showError } = useToast()
+  const { showSuccess, showError, showWarning } = useToast()
   const requestIdRef = useRef(0)
 
   const [applications, setApplications] = useState([])
@@ -370,15 +431,36 @@ export default function AdminApplications({ user }) {
   // Detail modal state
   const [selectedApp, setSelectedApp] = useState(null)
   const [appTasks, setAppTasks] = useState([])
+  const [tasksLoadedOk, setTasksLoadedOk] = useState(false)
   const [appHistory, setAppHistory] = useState([])
   const [detailLoading, setDetailLoading] = useState(false)
   const [actionBusy, setActionBusy] = useState(false)
+  const [downloadBusy, setDownloadBusy] = useState(false)
   const [actionMsg, setActionMsg] = useState('')
   const [actionTone, setActionTone] = useState('info')
+
+  // Pickup OTP verification state inside modal
+  const [otpIdentifier, setOtpIdentifier] = useState('')
+  const [otpCode, setOtpCode] = useState('')
+
+  // Any staff/admin (regardless of department or designation) can issue and verify handover
+  const isStaffOrAdmin = Boolean(
+    user && String(user.role || '').toLowerCase() !== 'student'
+  )
 
   useEffect(() => {
     fetchApplications()
   }, [page, statusFilter])
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape' && selectedApp && !actionBusy && !downloadBusy) {
+        setSelectedApp(null)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [selectedApp, actionBusy, downloadBusy])
 
   const fetchApplications = async () => {
     const reqId = ++requestIdRef.current
@@ -408,7 +490,6 @@ export default function AdminApplications({ user }) {
       setTasksByAppId(resolvedTasks)
       setHistoryByAppId({})
 
-      // Fetch tasks for applications missing populated tasks
       if (missingTaskIds.length > 0) {
         const taskResults = await Promise.allSettled(
           missingTaskIds.map(id =>
@@ -424,7 +505,6 @@ export default function AdminApplications({ user }) {
         setTasksByAppId({ ...resolvedTasks })
       }
 
-      // Fetch approval history only for apps with passed/rejected stages lacking a person name
       const historyNeededIds = list
         .filter(app => {
           const tasks = resolvedTasks[app._id] || []
@@ -463,19 +543,42 @@ export default function AdminApplications({ user }) {
 
   const handleOpenApplication = async (appId, preserveMessage = false) => {
     setDetailLoading(true)
-    if (!preserveMessage) setActionMsg('')
+    if (!preserveMessage) {
+      setActionMsg('')
+      setOtpCode('')
+    }
     setError('')
     try {
-      const [app, tasks, history] = await Promise.all([
-        api.getApplicationById(appId),
+      const app = await api.getApplicationById(appId)
+      const [tasksRes, historyRes] = await Promise.allSettled([
         api.getApplicationTasks(appId),
         api.getApplicationHistory(appId),
       ])
+
+      const tasks = tasksRes.status === 'fulfilled' && Array.isArray(tasksRes.value)
+        ? tasksRes.value
+        : []
+      const history = historyRes.status === 'fulfilled' && Array.isArray(historyRes.value)
+        ? historyRes.value
+        : []
+
       setSelectedApp(app)
       setAppTasks(tasks)
+      setTasksLoadedOk(tasksRes.status === 'fulfilled')
       setAppHistory(history)
-      setTasksByAppId(prev => ({ ...prev, [appId]: tasks }))
-      setHistoryByAppId(prev => ({ ...prev, [appId]: history }))
+      setOtpIdentifier(prev => {
+        const nextDefault = getDefaultOtpIdentifier(app)
+        if (!preserveMessage || !prev || prev === appId) {
+          return nextDefault
+        }
+        return prev
+      })
+      if (tasksRes.status === 'fulfilled') {
+        setTasksByAppId(prev => ({ ...prev, [appId]: tasks }))
+      }
+      if (historyRes.status === 'fulfilled') {
+        setHistoryByAppId(prev => ({ ...prev, [appId]: history }))
+      }
     } catch (err) {
       const msg = err.message || 'Failed to load application details.'
       setError(msg)
@@ -487,10 +590,11 @@ export default function AdminApplications({ user }) {
 
   const handleIssueDocument = async () => {
     if (!selectedApp) return
+    const deliveryMode = selectedApp.deliveryMode || selectedApp.document?.deliveryMode || 'SOFT_COPY'
     setActionBusy(true)
     setActionMsg('')
     try {
-      if (selectedApp.deliveryMode === 'SOFT_COPY') {
+      if (deliveryMode === 'SOFT_COPY') {
         await api.issueSoftCopy(selectedApp._id)
         const msg = 'Soft-copy PDF generated and issued successfully.'
         setActionTone('success')
@@ -498,7 +602,7 @@ export default function AdminApplications({ user }) {
         showSuccess(msg)
       } else {
         await api.issueHardCopy(selectedApp._id)
-        const msg = 'Marked ready for collection. Student can now generate pickup OTP.'
+        const msg = 'Marked ready for collection. Student can now generate a pickup OTP from the backend.'
         setActionTone('success')
         setActionMsg(msg)
         showSuccess(msg)
@@ -515,12 +619,94 @@ export default function AdminApplications({ user }) {
     }
   }
 
+  const handleVerifyOtp = async (e) => {
+    e.preventDefault()
+    if (!selectedApp) return
+    const cleanId = String(otpIdentifier || getDefaultOtpIdentifier(selectedApp)).trim()
+    const cleanOtp = String(otpCode || '').trim()
+
+    if (!cleanId) {
+      const msg = 'Please enter the Document Number, Issued Document ID, or Application ID.'
+      setActionTone('error')
+      setActionMsg(msg)
+      showWarning(msg)
+      return
+    }
+    if (!/^\d{6}$/.test(cleanOtp)) {
+      const msg = 'Please enter the 6-digit pickup OTP.'
+      setActionTone('error')
+      setActionMsg(msg)
+      showWarning(msg)
+      return
+    }
+
+    setActionBusy(true)
+    setActionMsg('')
+    try {
+      await api.verifyCollectionOtp(cleanId, cleanOtp)
+      const msg = 'Pickup OTP verified. Document marked as collected.'
+      setActionTone('success')
+      setActionMsg(msg)
+      setOtpCode('')
+      showSuccess(msg)
+      await handleOpenApplication(selectedApp._id, true)
+      fetchApplications()
+    } catch (err) {
+      const msg = err.message || 'OTP verification failed. Please check the code and identifier.'
+      setActionTone('error')
+      setActionMsg(msg)
+      showError(msg)
+    } finally {
+      setActionBusy(false)
+    }
+  }
+
+  const handleDownloadPdf = async () => {
+    if (!selectedApp) return
+    const issuedObj = getIssuedDocObject(selectedApp)
+    const issuedId = getIssuedDocId(selectedApp)
+    const docNumber = getDocumentNumber(selectedApp)
+    const directUrl = issuedObj?.fileUrl || selectedApp?.fileUrl || ''
+
+    setActionMsg('')
+    setDownloadBusy(true)
+    try {
+      if (!issuedId && directUrl) {
+        window.open(directUrl, '_blank', 'noopener,noreferrer')
+        showSuccess('Opening certificate PDF.')
+        return
+      }
+      const downloadId = issuedId || docNumber || selectedApp._id
+      if (!downloadId) {
+        throw new Error('No issued document identifier is available for download.')
+      }
+      const baseName = docNumber || selectedApp.document?.name || 'certificate'
+      const safeName =
+        String(baseName)
+          .trim()
+          .replace(/[^a-z0-9-_]+/gi, '_')
+          .replace(/^_+|_+$/g, '') || 'certificate'
+
+      await api.downloadIssuedDocument(downloadId, `${safeName}.pdf`)
+      showSuccess('Opening / downloading certificate PDF.')
+    } catch (err) {
+      const msg = err.message || 'Could not download certificate PDF.'
+      setActionTone('error')
+      setActionMsg(msg)
+      showError(msg)
+    } finally {
+      setDownloadBusy(false)
+    }
+  }
+
   const visibleApps = applications.filter(app => {
     const q = searchTerm.trim().toLowerCase()
     if (!q) return true
     const steps = buildProgressSteps(app, tasksByAppId[app._id], historyByAppId[app._id])
     const text = [
       app._id,
+      getIssuedDocId(app),
+      getDocumentNumber(app),
       app.student?.name,
       app.student?.prn,
       app.document?.name,
@@ -536,6 +722,47 @@ export default function AdminApplications({ user }) {
 
   const totalPages = pagination?.totalPages || 1
   const hasFilters = Boolean(searchTerm.trim() || statusFilter)
+
+  // Modal derived flags
+  const selectedIssuedObj = selectedApp ? getIssuedDocObject(selectedApp) : null
+  const selectedIssuedId = selectedApp ? getIssuedDocId(selectedApp) : ''
+  const selectedDocNumber = selectedApp ? getDocumentNumber(selectedApp) : ''
+  const selectedDeliveryMode =
+    selectedApp?.deliveryMode || selectedApp?.document?.deliveryMode || 'SOFT_COPY'
+  const selectedIsHardCopy = String(selectedDeliveryMode).toUpperCase().includes('HARD')
+  const isZeroStageDoc = Boolean(
+    selectedApp &&
+      ((Array.isArray(selectedApp.document?.approvalWorkflow) &&
+        selectedApp.document.approvalWorkflow.length === 0) ||
+        (tasksLoadedOk && appTasks.length === 0))
+  )
+  const canIssueSelected = Boolean(
+    selectedApp &&
+      isStaffOrAdmin &&
+      (selectedApp.status === 'APPROVED' ||
+        (isZeroStageDoc && ['PENDING', 'IN_PROGRESS'].includes(selectedApp.status)))
+  )
+  const canVerifySelectedOtp = Boolean(
+    selectedApp &&
+      isStaffOrAdmin &&
+      selectedIsHardCopy &&
+      ['AWAITING_COLLECTION', 'ISSUED'].includes(selectedApp.status)
+  )
+  const canDownloadSelectedPdf = Boolean(
+    selectedApp &&
+      !selectedIsHardCopy &&
+      (['ISSUED', 'COLLECTED'].includes(selectedApp.status) ||
+        selectedIssuedObj?.fileUrl ||
+        selectedApp?.fileUrl)
+  )
+
+  const identifierOptions = selectedApp
+    ? [
+        selectedDocNumber ? { label: `Doc No: ${selectedDocNumber}`, value: selectedDocNumber } : null,
+        selectedIssuedId ? { label: 'Issued ID', value: selectedIssuedId } : null,
+        selectedApp._id ? { label: 'Application ID', value: selectedApp._id } : null,
+      ].filter(Boolean)
+    : []
 
   return (
     <>
@@ -555,7 +782,7 @@ export default function AdminApplications({ user }) {
               <p className="cd-banner-eyebrow">Administration</p>
               <h1 className="cd-banner-title">Student Applications</h1>
               <p className="cd-banner-subtitle">
-                Review student document requests, approval progress, and issue approved documents
+                Review student document requests, approval progress, issue documents, and verify pickup OTPs
               </p>
             </div>
             <span className="cd-banner-ring cd-banner-ring-lg" aria-hidden="true" />
@@ -565,7 +792,7 @@ export default function AdminApplications({ user }) {
           <div className="cd-toolbar">
             <input
               type="search"
-              placeholder="Filter by student name, PRN, document, or approver..."
+              placeholder="Filter by student name, PRN, document, Doc No, or approver..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="cd-input cd-search-input"
@@ -634,6 +861,7 @@ export default function AdminApplications({ user }) {
                   tasksByAppId[app._id],
                   historyByAppId[app._id]
                 )
+                const docNo = getDocumentNumber(app)
                 return (
                   <article
                     key={app._id}
@@ -649,7 +877,6 @@ export default function AdminApplications({ user }) {
                         flexWrap: 'wrap',
                       }}
                     >
-                      {/* 1. Student name & document name only */}
                       <div
                         className="cd-card-info"
                         style={{ flex: '1 1 170px', minWidth: 0 }}
@@ -659,10 +886,17 @@ export default function AdminApplications({ user }) {
                         </h2>
                         <p className="cd-card-meta">
                           {app.document?.name || 'Document'}
+                          {docNo ? (
+                            <>
+                              {' • '}
+                              <span style={{ fontFamily: 'monospace', fontWeight: 600 }}>
+                                Doc No: {docNo}
+                              </span>
+                            </>
+                          ) : null}
                         </p>
                       </div>
 
-                      {/* 2. View Details button */}
                       <button
                         type="button"
                         onClick={(e) => {
@@ -675,7 +909,6 @@ export default function AdminApplications({ user }) {
                         View Details
                       </button>
 
-                      {/* 3. Stepper progress bar showing under whom it passed / currently sits */}
                       <div
                         aria-label="Approval progress"
                         style={{
@@ -847,7 +1080,9 @@ export default function AdminApplications({ user }) {
           aria-modal="true"
           aria-label="Application Details"
           onClick={(e) => {
-            if (e.target === e.currentTarget) setSelectedApp(null)
+            if (e.target === e.currentTarget && !actionBusy && !downloadBusy) {
+              setSelectedApp(null)
+            }
           }}
         >
           <div className="cd-modal cd-modal-md">
@@ -857,15 +1092,17 @@ export default function AdminApplications({ user }) {
                   <FileText size={19} />
                 </span>
                 <div>
-                  <h2 className="cd-modal-title">{selectedApp.document?.name}</h2>
+                  <h2 className="cd-modal-title">{selectedApp.document?.name || 'Document'}</h2>
                   <p className="cd-modal-subtitle">
-                    Application ID: {selectedApp._id} • {selectedApp.deliveryMode?.replace('_', ' ')}
+                    Application ID: {selectedApp._id} • {selectedDeliveryMode.replace('_', ' ')}
+                    {selectedDocNumber ? ` • Doc No: ${selectedDocNumber}` : ''}
                   </p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedApp(null)}
+                disabled={actionBusy || downloadBusy}
                 className="cd-icon-btn"
                 aria-label="Close modal"
               >
@@ -900,133 +1137,388 @@ export default function AdminApplications({ user }) {
                 </div>
                 <div>
                   <p className="cd-info-label">Department</p>
-                  <p className="cd-info-value">{selectedApp.student?.departmentId?.name || '—'}</p>
+                  <p className="cd-info-value">
+                    {selectedApp.student?.departmentId?.name || selectedApp.student?.department?.name || '—'}
+                  </p>
                 </div>
                 <div>
                   <p className="cd-info-label">Status</p>
                   <span className={`cd-badge ${statusBadgeClass(selectedApp.status)}`}>
-                    {selectedApp.status?.replace('_', ' ')}
+                    {selectedApp.status?.replace(/_/g, ' ')}
                   </span>
                 </div>
+                {selectedDocNumber && (
+                  <div>
+                    <p className="cd-info-label">Document Number</p>
+                    <p className="cd-info-value" style={{ fontFamily: 'monospace', fontWeight: 700 }}>
+                      {selectedDocNumber}
+                    </p>
+                  </div>
+                )}
+                {selectedIssuedId && (
+                  <div>
+                    <p className="cd-info-label">Issued Document ID</p>
+                    <p
+                      className="cd-info-value"
+                      style={{ fontFamily: 'monospace', fontSize: '12px', wordBreak: 'break-all' }}
+                    >
+                      {selectedIssuedId}
+                    </p>
+                  </div>
+                )}
               </div>
 
+              {/* Submitted Form Data */}
               <div className="cd-section">
                 <p className="cd-section-label" style={{ marginBottom: 8 }}>Submitted Form Data</p>
                 {selectedApp.formData && Object.keys(selectedApp.formData).length > 0 ? (
                   <div className="cd-detail-list">
-                    {Object.entries(selectedApp.formData).map(([key, val]) => (
-                      <div key={key} className="cd-detail-row">
-                        <span style={{ fontWeight: 600, color: '#6b574e' }}>{key}</span>
-                        <span style={{ textAlign: 'right', color: '#2c1e18' }}>
-                          {val && typeof val === 'object' && val.url ? (
+                    {Object.entries(selectedApp.formData).map(([key, val]) => {
+                      const isUrl = typeof val === 'string' && /^https?:\/\//i.test(val.trim())
+                      const displayVal =
+                        val === null || val === undefined || val === ''
+                          ? '—'
+                          : typeof val === 'boolean'
+                          ? val ? 'Yes' : 'No'
+                          : typeof val === 'object'
+                          ? JSON.stringify(val)
+                          : String(val)
+                      return (
+                        <div
+                          key={key}
+                          className="cd-detail-row"
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'flex-start',
+                            gap: '12px',
+                          }}
+                        >
+                          <span className="cd-info-label" style={{ margin: 0, flexShrink: 0 }}>
+                            {formatFieldLabel(key)}
+                          </span>
+                          {isUrl ? (
                             <a
-                              href={val.url}
+                              href={val.trim()}
                               target="_blank"
-                              rel="noreferrer"
-                              className="cd-link"
+                              rel="noopener noreferrer"
+                              className="cd-btn cd-btn-secondary cd-btn-sm"
                             >
-                              {val.originalName || 'View File'}
+                              Open File
                             </a>
                           ) : (
-                            String(val ?? '—')
-                          )}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <p style={{ fontSize: 13.5, color: '#6f5a4f', margin: 0 }}>
-                    No form data submitted.
-                  </p>
-                )}
-              </div>
-
-              <div className="cd-section">
-                <p className="cd-section-label" style={{ marginBottom: 8 }}>Approval Stages</p>
-                {appTasks.length > 0 ? (
-                  <div className="cd-detail-list">
-                    {appTasks.map(task => (
-                      <div key={task._id} className="cd-detail-row">
-                        <div>
-                          <span className="cd-code-chip" style={{ marginRight: 8 }}>
-                            Stage {task.stageNumber}
-                          </span>
-                          <strong>{task.stageName}</strong>
-                          {task.designation && (
-                            <span style={{ fontSize: 12, color: '#7a685f', marginLeft: 8 }}>
-                              ({formatRoleLabel(task.designation)})
+                            <span
+                              className="cd-info-value"
+                              style={{ margin: 0, textAlign: 'right', wordBreak: 'break-word' }}
+                            >
+                              {displayVal}
                             </span>
                           )}
                         </div>
-                        <span className={`cd-badge ${statusBadgeClass(task.status)}`}>
-                          {task.status}
-                        </span>
-                      </div>
-                    ))}
+                      )
+                    })}
                   </div>
                 ) : (
-                  <p style={{ fontSize: 13.5, color: '#6f5a4f', margin: 0 }}>
-                    No workflow stages.
+                  <p className="cd-card-meta" style={{ margin: 0 }}>
+                    No additional form fields submitted.
                   </p>
                 )}
               </div>
 
+              {/* Approval Workflow Stages */}
+              <div className="cd-section">
+                <p className="cd-section-label" style={{ marginBottom: 8 }}>Approval Stages</p>
+                {appTasks.length === 0 ? (
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      padding: '10px 12px',
+                      borderRadius: '10px',
+                      backgroundColor: '#f7f2ec',
+                      fontSize: '13px',
+                      color: '#6b5c53',
+                    }}
+                  >
+                    <Clock size={15} aria-hidden="true" />
+                    <span>
+                      No approval workflow stages configured for this document — any staff or admin can issue it directly.
+                    </span>
+                  </div>
+                ) : (
+                  <div className="cd-detail-list">
+                    {[...appTasks]
+                      .sort((a, b) => (a.stageNumber ?? 0) - (b.stageNumber ?? 0))
+                      .map((task, idx) => {
+                        const historyLog = findHistoryForTask(task, appHistory)
+                        const actor = getTaskActionPerson(task) || getHistoryPersonName(historyLog)
+                        const roleLabel = getTaskRoleLabel(task, idx)
+                        const actedAt = task.actedAt || task.decidedAt || historyLog?.timestamp || task.updatedAt
+                        const remarks = task.remarks || historyLog?.remarks
+                        return (
+                          <div
+                            key={task._id || idx}
+                            className="cd-detail-row"
+                            style={{
+                              display: 'grid',
+                              gap: '4px',
+                              padding: '10px 12px',
+                              borderRadius: '10px',
+                              border: '1px solid rgba(74, 46, 22, 0.14)',
+                            }}
+                          >
+                            <div
+                              style={{
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'center',
+                                gap: '8px',
+                                flexWrap: 'wrap',
+                              }}
+                            >
+                              <strong style={{ fontSize: '13.5px' }}>
+                                Stage {task.stageNumber ?? idx + 1}: {task.stageName || roleLabel}
+                              </strong>
+                              <span className={`cd-badge ${statusBadgeClass(task.status)}`}>
+                                {String(task.status || 'PENDING').replace(/_/g, ' ')}
+                              </span>
+                            </div>
+                            <span className="cd-card-meta" style={{ margin: 0 }}>
+                              {roleLabel}
+                              {actor ? ` • By ${actor}` : ''}
+                              {actedAt && task.status !== 'PENDING' ? ` • ${formatDateTime(actedAt)}` : ''}
+                            </span>
+                            {remarks && (
+                              <span style={{ fontSize: '12.5px', fontStyle: 'italic', color: '#5c4b41' }}>
+                                &ldquo;{remarks}&rdquo;
+                              </span>
+                            )}
+                          </div>
+                        )
+                      })}
+                  </div>
+                )}
+              </div>
+
+              {/* Issuance Action (Any Staff / Admin) */}
+              {canIssueSelected && (
+                <div
+                  className="cd-section"
+                  style={{
+                    padding: '12px',
+                    borderRadius: '12px',
+                    backgroundColor: '#f7f2ec',
+                    border: '1px solid rgba(74, 46, 22, 0.16)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '12px',
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <div>
+                    <p className="cd-info-label" style={{ margin: 0 }}>Ready to Issue</p>
+                    <p className="cd-card-meta" style={{ margin: '2px 0 0' }}>
+                      {selectedIsHardCopy
+                        ? 'Mark ready for collection so the student can generate a pickup OTP.'
+                        : 'Generate and issue the official soft-copy PDF.'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleIssueDocument}
+                    disabled={actionBusy}
+                    className="cd-btn cd-btn-primary"
+                  >
+                    <Send size={15} aria-hidden="true" />
+                    {actionBusy
+                      ? 'Processing…'
+                      : selectedIsHardCopy
+                      ? 'Mark Ready for Collection'
+                      : 'Issue Soft Copy'}
+                  </button>
+                </div>
+              )}
+
+              {/* Issued Soft Copy Download */}
+              {canDownloadSelectedPdf && (
+                <div
+                  className="cd-section"
+                  style={{
+                    padding: '12px',
+                    borderRadius: '12px',
+                    backgroundColor: '#ecfdf3',
+                    border: '1px solid rgba(22, 101, 52, 0.2)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '12px',
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <CheckCircle2 size={18} color="#166534" aria-hidden="true" />
+                    <div>
+                      <p className="cd-info-label" style={{ margin: 0, color: '#166534' }}>
+                        Soft Copy Issued
+                      </p>
+                      <p className="cd-card-meta" style={{ margin: '2px 0 0' }}>
+                        {selectedDocNumber ? `Doc No: ${selectedDocNumber}` : 'Ready to view or download.'}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleDownloadPdf}
+                    disabled={downloadBusy}
+                    className="cd-btn cd-btn-primary"
+                  >
+                    <FileText size={15} aria-hidden="true" />
+                    {downloadBusy ? 'Opening…' : 'Open / Download PDF'}
+                  </button>
+                </div>
+              )}
+
+              {/* Hard Copy Pickup OTP Verification (Any Staff / Admin) */}
+              {canVerifySelectedOtp && (
+                <form
+                  onSubmit={handleVerifyOtp}
+                  className="cd-section"
+                  style={{
+                    padding: '14px',
+                    borderRadius: '12px',
+                    backgroundColor: '#eff6ff',
+                    border: '1px solid rgba(37, 99, 235, 0.22)',
+                    display: 'grid',
+                    gap: '10px',
+                  }}
+                >
+                  <div>
+                    <p className="cd-section-label" style={{ margin: 0 }}>
+                      Verify Pickup OTP (Handover)
+                    </p>
+                    <p className="cd-card-meta" style={{ margin: '2px 0 0' }}>
+                      Enter the 6-digit OTP shown on the student dashboard. You can verify using
+                      the Document Number, Issued Document ID, or Application ID.
+                    </p>
+                  </div>
+
+                  {identifierOptions.length > 0 && (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                      {identifierOptions.map(opt => (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => setOtpIdentifier(opt.value)}
+                          className={`cd-btn cd-btn-sm ${
+                            otpIdentifier === opt.value ? 'cd-btn-primary' : 'cd-btn-secondary'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+                      gap: '10px',
+                    }}
+                  >
+                    <div>
+                      <label className="cd-field-label">Document No / Issued ID / App ID</label>
+                      <input
+                        type="text"
+                        value={otpIdentifier}
+                        onChange={(e) => setOtpIdentifier(e.target.value)}
+                        placeholder="e.g. MS1234-2026-686701"
+                        className="cd-input"
+                        style={{ width: '100%', fontFamily: 'monospace' }}
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="cd-field-label">6-Digit Pickup OTP</label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={6}
+                        value={otpCode}
+                        onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                        placeholder="Enter 6-digit OTP"
+                        className="cd-input"
+                        style={{ width: '100%', letterSpacing: '0.2em', fontWeight: 700 }}
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                    <button
+                      type="submit"
+                      disabled={actionBusy}
+                      className="cd-btn cd-btn-primary"
+                    >
+                      <Check size={15} aria-hidden="true" />
+                      {actionBusy ? 'Verifying…' : 'Verify OTP & Mark Collected'}
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {/* History Timeline */}
               {appHistory.length > 0 && (
                 <div className="cd-section">
-                  <p className="cd-section-label" style={{ marginBottom: 8 }}>Approval History</p>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                    {appHistory.map(log => (
-                      <div key={log._id} className="cd-history-item">
-                        {log.action === 'APPROVED' ? (
-                          <CheckCircle2 size={16} style={{ color: '#047857', marginTop: 1, flexShrink: 0 }} />
-                        ) : (
-                          <Clock size={16} style={{ color: '#6b574e', marginTop: 1, flexShrink: 0 }} />
-                        )}
-                        <div>
-                          <p style={{ margin: 0, fontWeight: 700, color: '#2c1e18' }}>
-                            {log.stageName} — {log.action} by {log.performedBy?.name || 'Staff'}
-                          </p>
-                          {log.remarks && (
-                            <p style={{ margin: '2px 0 0', color: '#5b463b' }}>
-                              Remarks: {log.remarks}
-                            </p>
-                          )}
-                          {log.timestamp && (
-                            <p style={{ margin: '2px 0 0', color: '#7d675b', fontSize: 11.5 }}>
-                              {new Date(log.timestamp).toLocaleString('en-IN')}
-                            </p>
-                          )}
+                  <p className="cd-section-label" style={{ marginBottom: 8 }}>Activity History</p>
+                  <div className="cd-detail-list">
+                    {appHistory.map((log, idx) => {
+                      const actor = getHistoryPersonName(log)
+                      return (
+                        <div
+                          key={log._id || idx}
+                          className="cd-detail-row"
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'flex-start',
+                            gap: '12px',
+                            flexWrap: 'wrap',
+                          }}
+                        >
+                          <div style={{ display: 'grid', gap: '2px' }}>
+                            <strong style={{ fontSize: '13px' }}>
+                              {String(log.action || log.status || 'Update').replace(/_/g, ' ')}
+                              {log.stageName ? ` — ${log.stageName}` : ''}
+                            </strong>
+                            <span className="cd-card-meta" style={{ margin: 0 }}>
+                              {actor ? `By ${actor}` : ''}
+                              {actor && log.remarks ? ' • ' : ''}
+                              {log.remarks ? `"${log.remarks}"` : ''}
+                            </span>
+                          </div>
+                          <span className="cd-card-meta" style={{ margin: 0, whiteSpace: 'nowrap' }}>
+                            {formatDateTime(log.timestamp || log.createdAt)}
+                          </span>
                         </div>
-                      </div>
-                    ))}
+                      )
+                    })}
                   </div>
                 </div>
               )}
-            </div>
 
-            <div className="cd-modal-footer">
-              {selectedApp.status === 'APPROVED' && (
+              <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '8px' }}>
                 <button
                   type="button"
-                  disabled={actionBusy}
-                  onClick={handleIssueDocument}
-                  className="cd-btn cd-btn-success"
+                  onClick={() => setSelectedApp(null)}
+                  disabled={actionBusy || downloadBusy}
+                  className="cd-btn cd-btn-secondary"
                 >
-                  <Send size={15} />
-                  {actionBusy
-                    ? 'Processing...'
-                    : selectedApp.deliveryMode === 'SOFT_COPY'
-                    ? 'Generate & Issue Soft Copy'
-                    : 'Mark Hard Copy Ready'}
+                  Close
                 </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setSelectedApp(null)}
-                className="cd-btn cd-btn-primary"
-              >
-                Close
-              </button>
+              </div>
             </div>
           </div>
         </div>

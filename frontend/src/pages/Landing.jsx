@@ -1,6 +1,5 @@
 // Generated from the supplied landing page design
 import { Link } from 'react-router-dom'
-import { VerifyForm } from '../components/ui'
 
 export default function Landing() {
   return (<>
@@ -50,7 +49,8 @@ export default function Landing() {
           <a href="#documents"><svg className="i"><use href="#ok"/></svg>No-Dues Certificate</a>
         </div>
       </div>
-      <a href="#features">Features</a><a href="#verify">Verify</a>
+      <a href="#features">Features</a>
+      <a href="#verify">Verify</a>
       <a href="#faq">FAQ</a>
       <a href="#contact">Contact</a>
     </nav>
@@ -69,7 +69,6 @@ export default function Landing() {
       <p className="lead">The college's digital desk for official documents. Apply for a bonafide, transcript or ID reissue from your phone, follow it step by step, and collect it with a one-time code.</p>
       <div className="cta">
         <Link className="btn p" to="/login?signup">Create a student account<svg className="i"><use href="#arr"/></svg></Link>
-        <Link className="btn g" to="/login">Student Login</Link>
       </div>
       <ul className="ticks">
         <li><svg className="i"><use href="#ok"/></svg>No queues</li>
@@ -207,7 +206,7 @@ export default function Landing() {
     <p>Create your account in a few minutes and skip the queue.</p>
     <Link className="btn" to="/login?signup">Create a student account<svg className="i"><use href="#arr"/></svg></Link>
   </div></div>
-<section id="verify"><div className="wrap"><div className="vbox"><div><h2>Got a CampusDesk document?</h2><p>Scan the QR on it, or enter the code printed beside it.</p></div><VerifyForm /></div></div></section></main>
+<section id="verify"><div className="wrap"><div className="vbox"><div><h2>Got a CampusDesk document?</h2><p>Scan the QR on it, or enter the code printed beside it.</p></div><Link className="btn" to="/verify">Verify</Link></div></div></section></main>
 
 <footer><div className="wrap">
   <div className="fg">

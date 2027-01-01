@@ -59,6 +59,19 @@ const makeEmptyStage = (defaultDesignation = '') => ({
   department: '',
 })
 
+const formatDeliveryMode = mode =>
+  mode === 'HARD_COPY' ? 'Hard Copy' : 'Soft Copy'
+
+const formatDepartmentScope = (stage, departments = []) => {
+  if (stage?.departmentScope !== 'specificDepartment') {
+    return "Student's Department"
+  }
+  const deptRef = stage?.department
+  if (typeof deptRef === 'object' && deptRef?.name) return deptRef.name
+  const matched = departments.find(d => (d._id || d.id) === deptRef)
+  return matched?.name || 'Specific Department'
+}
+
 export default function AdminDocuments({ user }) {
   const navigate = useNavigate()
   const { showSuccess, showError, showWarning } = useToast()
@@ -236,8 +249,7 @@ export default function AdminDocuments({ user }) {
         return
       }
 
-      const defaultFT = loadedFTs[0]._id || ''
-      const defaultDesig = designationValue(loadedDesigs[0])
+      const defaultFT = loadedFTs[0]?._id || ''
 
       const initialForm = {
         name: '',
@@ -245,12 +257,7 @@ export default function AdminDocuments({ user }) {
         description: '',
         deliveryMode: 'SOFT_COPY',
         formFields: [makeEmptyField(defaultFT)],
-        approvalWorkflow: [
-          {
-            ...makeEmptyStage(defaultDesig),
-            stageName: 'Department Verification',
-          },
-        ],
+        approvalWorkflow: [],
       }
       setForm(initialForm)
       initialFormSnapshotRef.current = JSON.stringify(initialForm)
@@ -350,6 +357,7 @@ export default function AdminDocuments({ user }) {
   // ── approvalWorkflow handlers ──
   const handleAddStage = () => {
     const defaultDesig = designations[0] ? designationValue(designations[0]) : ''
+    setFormError('')
     setForm(prev => ({
       ...prev,
       approvalWorkflow: [...prev.approvalWorkflow, makeEmptyStage(defaultDesig)],
@@ -357,10 +365,7 @@ export default function AdminDocuments({ user }) {
   }
 
   const handleRemoveStage = (index) => {
-    if (form.approvalWorkflow.length === 1) {
-      showWarning('At least one approval workflow stage is required.')
-      return
-    }
+    setFormError('')
     setForm(prev => ({
       ...prev,
       approvalWorkflow: prev.approvalWorkflow.filter((_, i) => i !== index),
@@ -456,11 +461,7 @@ export default function AdminDocuments({ user }) {
       })
     }
 
-    if (form.approvalWorkflow.length === 0) {
-      failValidation('Please add at least one approval workflow stage.')
-      return
-    }
-
+    // approvalWorkflow may be empty ([]) for direct-apply documents (e.g. ready hard-copy marksheets)
     const approvalWorkflowPayload = []
     for (let idx = 0; idx < form.approvalWorkflow.length; idx += 1) {
       const stage = form.approvalWorkflow[idx]
@@ -662,7 +663,7 @@ export default function AdminDocuments({ user }) {
               <div>
                 <h2 className="cd-modal-title">Create Document</h2>
                 <p className="cd-modal-subtitle">
-                  Configure form fields and the sequential approval workflow
+                  Configure form fields and the optional sequential approval workflow
                 </p>
               </div>
               <button
@@ -872,10 +873,10 @@ export default function AdminDocuments({ user }) {
                     </div>
                   </div>
 
-                  {/* Approval Workflow Builder */}
+                  {/* Approval Workflow Builder (Optional) */}
                   <div className="cd-section">
                     <div className="cd-section-head">
-                      <h3 className="cd-section-label">Approval Workflow * (in order)</h3>
+                      <h3 className="cd-section-label">Approval Workflow (optional, in order)</h3>
                       <button
                         type="button"
                         onClick={handleAddStage}
@@ -887,142 +888,152 @@ export default function AdminDocuments({ user }) {
                     </div>
 
                     <div className="cd-builder-box">
-                      {form.approvalWorkflow.map((stage, idx) => (
-                        <div key={idx} className="cd-builder-item">
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                            <span className="cd-code-chip">Stage {idx + 1}</span>
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveStage(idx)}
-                              className="cd-icon-btn cd-icon-btn-danger"
-                              title="Remove stage"
-                              aria-label="Remove stage"
-                            >
-                              <Trash2 size={15} />
-                            </button>
-                          </div>
+                      {form.approvalWorkflow.length === 0 ? (
+                        <p style={{ margin: 0, fontSize: 13, color: '#6f5a4f', textAlign: 'center', padding: '10px 0' }}>
+                          No approval stages added. Students can apply directly without an approval workflow (for example, ready hard-copy marksheets for pickup OTP). Click &ldquo;Add Stage&rdquo; if approvals are needed.
+                        </p>
+                      ) : (
+                        form.approvalWorkflow.map((stage, idx) => (
+                          <div key={idx} className="cd-builder-item">
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                              <span className="cd-code-chip">Stage {idx + 1}</span>
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveStage(idx)}
+                                className="cd-icon-btn cd-icon-btn-danger"
+                                title="Remove stage"
+                                aria-label="Remove stage"
+                              >
+                                <Trash2 size={15} />
+                              </button>
+                            </div>
 
-                          <div className="cd-grid-2">
-                            <input
-                              type="text"
-                              placeholder="Stage Name (e.g. HOD Approval)"
-                              value={stage.stageName}
-                              onChange={(e) => handleStageChange(idx, 'stageName', e.target.value)}
-                              className="cd-input"
-                            />
-                            <select
-                              value={stage.approverRole}
-                              onChange={(e) => handleStageChange(idx, 'approverRole', e.target.value)}
-                              className="cd-select"
-                            >
-                              <option value="staff">Approver Role: Staff</option>
-                              <option value="admin">Approver Role: Admin</option>
-                            </select>
-                          </div>
-
-                          <div className="cd-grid-2">
-                            {stage.approverRole === 'staff' && (
+                            <div className="cd-grid-2">
+                              <input
+                                type="text"
+                                placeholder="Stage name (e.g. Department Verification)"
+                                value={stage.stageName}
+                                onChange={(e) => handleStageChange(idx, 'stageName', e.target.value)}
+                                className="cd-input"
+                              />
                               <select
-                                value={stage.designation}
-                                onChange={(e) => handleStageChange(idx, 'designation', e.target.value)}
+                                value={stage.approverRole}
+                                onChange={(e) => handleStageChange(idx, 'approverRole', e.target.value)}
                                 className="cd-select"
                               >
-                                <option value="">Select designation…</option>
-                                {designations.map(d => (
-                                  <option key={designationValue(d)} value={designationValue(d)}>
-                                    {designationLabel(d)}
-                                  </option>
-                                ))}
+                                <option value="staff">Approver Role: Staff</option>
+                                <option value="admin">Approver Role: Admin</option>
                               </select>
-                            )}
 
-                            <select
-                              value={stage.departmentScope}
-                              onChange={(e) => handleStageChange(idx, 'departmentScope', e.target.value)}
-                              className="cd-select"
-                            >
-                              <option value="studentDepartment">Scope: Student&apos;s Department</option>
-                              <option value="college">Scope: College-wide</option>
-                              <option value="specificDepartment">Scope: Specific Department</option>
-                            </select>
+                              {stage.approverRole === 'staff' && (
+                                <select
+                                  value={stage.designation}
+                                  onChange={(e) => handleStageChange(idx, 'designation', e.target.value)}
+                                  className="cd-select"
+                                >
+                                  <option value="">Select designation…</option>
+                                  {designations.map(d => {
+                                    const val = designationValue(d)
+                                    return (
+                                      <option key={val} value={val}>
+                                        {designationLabel(d)}
+                                      </option>
+                                    )
+                                  })}
+                                </select>
+                              )}
 
-                            {stage.departmentScope === 'specificDepartment' && (
                               <select
-                                value={stage.department}
-                                onChange={(e) => handleStageChange(idx, 'department', e.target.value)}
+                                value={stage.departmentScope}
+                                onChange={(e) => handleStageChange(idx, 'departmentScope', e.target.value)}
                                 className="cd-select"
-                                style={{ gridColumn: '1 / -1' }}
                               >
-                                <option value="">Select department…</option>
-                                {departments.map(dept => (
-                                  <option key={dept._id || dept.id} value={dept._id || dept.id}>
-                                    {dept.name} ({dept.code})
-                                  </option>
-                                ))}
+                                <option value="studentDepartment">Scope: Student&apos;s Department</option>
+                                <option value="specificDepartment">Scope: Specific Department</option>
                               </select>
-                            )}
+
+                              {stage.departmentScope === 'specificDepartment' && (
+                                <select
+                                  value={stage.department}
+                                  onChange={(e) => handleStageChange(idx, 'department', e.target.value)}
+                                  className="cd-select"
+                                  style={{ gridColumn: '1 / -1' }}
+                                >
+                                  <option value="">Select department…</option>
+                                  {departments.map(dept => (
+                                    <option key={dept._id || dept.id} value={dept._id || dept.id}>
+                                      {dept.name}
+                                    </option>
+                                  ))}
+                                </select>
+                              )}
+                            </div>
                           </div>
-                        </div>
-                      ))}
+                        ))
+                      )}
                     </div>
                   </div>
                 </>
               )}
             </form>
 
-            <div className="cd-modal-footer">
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'flex-end',
+                gap: 10,
+                padding: '14px 20px',
+                borderTop: '1px solid rgba(111, 90, 79, 0.16)',
+              }}
+            >
               <button
                 type="button"
                 onClick={requestCloseCreateModal}
+                disabled={submitting}
                 className="cd-btn cd-btn-secondary"
               >
                 Cancel
               </button>
-              {!optionsLoading && !optionsError && (
-                <button
-                  type="submit"
-                  form="create-document-form"
-                  disabled={submitting}
-                  className="cd-btn cd-btn-primary"
-                >
-                  {submitting ? 'Creating...' : 'Create Document'}
-                </button>
-              )}
+              <button
+                type="submit"
+                form="create-document-form"
+                disabled={submitting || optionsLoading || Boolean(optionsError)}
+                className="cd-btn cd-btn-primary"
+              >
+                {submitting ? 'Creating…' : 'Create Document'}
+              </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* MODAL 2: Open / View Document */}
+      {/* MODAL 2: View Document Details */}
       {selectedDoc && (
         <div
           className="cd-modal-backdrop"
           role="dialog"
           aria-modal="true"
-          aria-label={selectedDoc.name}
+          aria-label={selectedDoc.name || 'Document Details'}
           onClick={(e) => {
             if (e.target === e.currentTarget) setSelectedDoc(null)
           }}
         >
-          <div className="cd-modal cd-modal-md">
+          <div className="cd-modal cd-modal-lg">
             <div className="cd-modal-header">
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                   <h2 className="cd-modal-title">{selectedDoc.name}</h2>
-                  {typeof selectedDoc.isActive === 'boolean' && (
-                    <span
-                      className={`cd-badge ${
-                        selectedDoc.isActive ? 'cd-badge-success' : 'cd-badge-neutral'
-                      }`}
-                    >
-                      {selectedDoc.isActive ? 'Active' : 'Inactive'}
-                    </span>
-                  )}
+                  <span
+                    className={`cd-badge ${
+                      selectedDoc.isActive !== false ? 'cd-badge-success' : 'cd-badge-neutral'
+                    }`}
+                  >
+                    {selectedDoc.isActive !== false ? 'Active' : 'Inactive'}
+                  </span>
                 </div>
                 <p className="cd-modal-subtitle">
                   {selectedDoc.code ? `${selectedDoc.code} • ` : ''}
-                  ID: {selectedDoc._id || selectedDoc.id}
-                  {selectedDoc.deliveryMode ? ` • ${selectedDoc.deliveryMode.replace('_', ' ')}` : ''}
+                  {formatDeliveryMode(selectedDoc.deliveryMode)}
                 </p>
               </div>
               <button
@@ -1038,87 +1049,86 @@ export default function AdminDocuments({ user }) {
             <div className="cd-modal-body">
               {selectedDoc.description && (
                 <div className="cd-section">
-                  <p className="cd-section-label" style={{ marginBottom: 6 }}>Description</p>
-                  <div className="cd-card" style={{ padding: '12px 14px', fontSize: 14 }}>
+                  <h3 className="cd-section-label">Description</h3>
+                  <p style={{ margin: '6px 0 0', fontSize: 14, color: '#4a382e' }}>
                     {selectedDoc.description}
-                  </div>
+                  </p>
                 </div>
               )}
 
               <div className="cd-section">
-                <p className="cd-section-label" style={{ marginBottom: 8 }}>
-                  Form Fields ({selectedDoc.formFields?.length || 0})
-                </p>
-                {selectedDoc.formFields && selectedDoc.formFields.length > 0 ? (
-                  <div className="cd-detail-list">
-                    {selectedDoc.formFields.map((field, idx) => (
-                      <div key={field._id || field.fieldKey || idx} className="cd-detail-row">
-                        <div>
-                          <strong>{field.label}</strong>
-                          <span style={{ fontSize: 12, color: '#7a685f', marginLeft: 8 }}>
-                            ({field.fieldKey})
-                          </span>
+                <h3 className="cd-section-label">Form Fields</h3>
+                <div className="cd-builder-box">
+                  {!Array.isArray(selectedDoc.formFields) || selectedDoc.formFields.length === 0 ? (
+                    <p style={{ margin: 0, fontSize: 13, color: '#6f5a4f', textAlign: 'center', padding: '10px 0' }}>
+                      No custom form fields configured.
+                    </p>
+                  ) : (
+                    selectedDoc.formFields.map((field, idx) => (
+                      <div key={field.fieldKey || idx} className="cd-builder-item">
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                          <strong style={{ fontSize: 14 }}>
+                            {field.label}
+                            {field.required ? ' *' : ''}
+                          </strong>
+                          <span className="cd-code-chip">{field.fieldKey}</span>
                         </div>
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                          <span className="cd-badge cd-badge-neutral">
-                            {field.fieldType?.name || field.fieldType?.inputType || 'Field'}
-                          </span>
-                          {field.source === 'studentProfile' && (
-                            <span className="cd-badge cd-badge-info">
-                              Profile: {field.sourceKey}
-                            </span>
-                          )}
-                          {field.required && (
-                            <span className="cd-badge cd-badge-danger">Required</span>
-                          )}
-                        </div>
+                        <p style={{ margin: '4px 0 0', fontSize: 12, color: '#6f5a4f' }}>
+                          Type: {field.fieldType?.name || field.fieldType?.inputType || 'Field'} •{' '}
+                          Source:{' '}
+                          {field.source === 'studentProfile'
+                            ? `Student Profile (${field.sourceKey || '—'})`
+                            : 'Manual input'}
+                          {Array.isArray(field.options) && field.options.length > 0
+                            ? ` • Options: ${field.options.join(', ')}`
+                            : ''}
+                        </p>
                       </div>
-                    ))}
-                  </div>
-                ) : (
-                  <p style={{ fontSize: 13.5, color: '#6f5a4f', margin: 0 }}>
-                    No form fields configured.
-                  </p>
-                )}
+                    ))
+                  )}
+                </div>
               </div>
 
               <div className="cd-section">
-                <p className="cd-section-label" style={{ marginBottom: 8 }}>
-                  Approval Workflow ({selectedDoc.approvalWorkflow?.length || 0} stages)
-                </p>
-                {selectedDoc.approvalWorkflow && selectedDoc.approvalWorkflow.length > 0 ? (
-                  <div className="cd-detail-list">
-                    {selectedDoc.approvalWorkflow.map((stage, idx) => (
-                      <div key={stage._id || idx} className="cd-detail-row">
-                        <div>
-                          <span className="cd-code-chip" style={{ marginRight: 8 }}>
-                            Stage {stage.stageNumber}
-                          </span>
-                          <strong>{stage.stageName}</strong>
+                <h3 className="cd-section-label">Approval Workflow</h3>
+                <div className="cd-builder-box">
+                  {!Array.isArray(selectedDoc.approvalWorkflow) ||
+                  selectedDoc.approvalWorkflow.length === 0 ? (
+                    <p style={{ margin: 0, fontSize: 13, color: '#6f5a4f', textAlign: 'center', padding: '10px 0' }}>
+                      No approval workflow — direct application (no approval stages required).
+                    </p>
+                  ) : (
+                    selectedDoc.approvalWorkflow.map((stage, idx) => (
+                      <div key={stage._id || idx} className="cd-builder-item">
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                          <span className="cd-code-chip">Stage {stage.stageNumber || idx + 1}</span>
+                          <strong style={{ fontSize: 14 }}>{stage.stageName}</strong>
                         </div>
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                          <span className="cd-badge cd-badge-neutral" style={{ textTransform: 'capitalize' }}>
-                            {stage.approverRole}
-                            {stage.designation ? ` · ${designationLabel(stage.designation)}` : ''}
-                          </span>
-                          <span className="cd-badge cd-badge-info">
-                            {stage.department?.name || stage.departmentScope}
-                          </span>
-                        </div>
+                        <p style={{ margin: '4px 0 0', fontSize: 12, color: '#6f5a4f' }}>
+                          Approver: {stage.approverRole === 'admin' ? 'Admin' : `Staff (${designationLabel(stage.designation || 'Staff')})`} •{' '}
+                          Scope: {formatDepartmentScope(stage, departments)}
+                        </p>
                       </div>
-                    ))}
-                  </div>
-                ) : (
-                  <p style={{ fontSize: 13.5, color: '#6f5a4f', margin: 0 }}>
-                    No approval stages configured.
-                  </p>
-                )}
+                    ))
+                  )}
+                </div>
               </div>
             </div>
 
-            <div className="cd-modal-footer">
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 10,
+                padding: '14px 20px',
+                borderTop: '1px solid rgba(111, 90, 79, 0.16)',
+                flexWrap: 'wrap',
+              }}
+            >
               <button
                 type="button"
+                disabled={Boolean(togglingMap[selectedDoc._id || selectedDoc.id])}
                 onClick={(e) => requestToggleStatus(selectedDoc, e)}
                 className="cd-btn cd-btn-secondary"
               >
@@ -1136,97 +1146,86 @@ export default function AdminDocuments({ user }) {
         </div>
       )}
 
-      {/* MODAL 3: Styled Confirmation Popup (Activate / Deactivate / Discard) */}
+      {/* MODAL 3: Confirm Status Change / Discard Unsaved Changes */}
       {confirmState && (
         <div
-          className="cd-modal-backdrop cd-confirm-backdrop"
-          role="alertdialog"
+          className="cd-modal-backdrop"
+          role="dialog"
           aria-modal="true"
-          aria-labelledby="cd-confirm-title"
-          aria-describedby="cd-confirm-desc"
+          aria-label={confirmState.kind === 'discard' ? 'Discard changes' : 'Confirm status change'}
           onClick={(e) => {
             if (e.target === e.currentTarget && !confirmBusy) setConfirmState(null)
           }}
         >
-          <div className="cd-modal cd-modal-sm">
+          <div className="cd-modal" style={{ maxWidth: 440 }}>
             <div className="cd-modal-header">
-              <h2 id="cd-confirm-title" className="cd-modal-title">
-                {confirmState.kind === 'discard'
-                  ? 'Discard Changes?'
-                  : confirmState.nextActive
-                  ? 'Activate Document'
-                  : 'Deactivate Document'}
-              </h2>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                {confirmState.kind === 'discard' || !confirmState.nextActive ? (
+                  <AlertTriangle size={20} color="#b45309" aria-hidden="true" />
+                ) : (
+                  <CheckCircle2 size={20} color="#15803d" aria-hidden="true" />
+                )}
+                <h2 className="cd-modal-title">
+                  {confirmState.kind === 'discard'
+                    ? 'Discard unsaved changes?'
+                    : confirmState.nextActive
+                    ? 'Activate Document?'
+                    : 'Deactivate Document?'}
+                </h2>
+              </div>
               <button
                 type="button"
-                disabled={confirmBusy}
-                onClick={() => setConfirmState(null)}
+                onClick={() => {
+                  if (!confirmBusy) setConfirmState(null)
+                }}
                 className="cd-icon-btn"
-                aria-label="Close confirmation"
+                aria-label="Close modal"
+                disabled={confirmBusy}
               >
                 <X size={18} />
               </button>
             </div>
 
             <div className="cd-modal-body">
-              <div className="cd-confirm-body">
-                <span
-                  className={`cd-confirm-icon ${
-                    confirmState.kind === 'status' && confirmState.nextActive
-                      ? 'cd-confirm-icon-ok'
-                      : 'cd-confirm-icon-warn'
-                  }`}
-                >
-                  {confirmState.kind === 'status' && confirmState.nextActive ? (
-                    <CheckCircle2 size={21} aria-hidden="true" />
-                  ) : (
-                    <AlertTriangle size={21} aria-hidden="true" />
-                  )}
-                </span>
-                <p id="cd-confirm-desc" className="cd-confirm-message">
-                  {confirmState.kind === 'discard' ? (
-                    <>You have unsaved details in this document form. Closing now will discard your changes.</>
-                  ) : confirmState.nextActive ? (
-                    <>
-                      Are you sure you want to activate <strong>&ldquo;{confirmState.doc.name}&rdquo;</strong>? Students will be able to submit new applications for this document again.
-                    </>
-                  ) : (
-                    <>
-                      Are you sure you want to deactivate <strong>&ldquo;{confirmState.doc.name}&rdquo;</strong>? Students will no longer be able to submit new applications for this document. Existing applications will not be affected.
-                    </>
-                  )}
-                </p>
-              </div>
+              <p style={{ margin: 0, fontSize: 14, color: '#4a382e' }}>
+                {confirmState.kind === 'discard'
+                  ? 'You have unsaved changes in this document form. Closing now will discard them.'
+                  : confirmState.nextActive
+                  ? `Make "${confirmState.doc.name}" active so students can apply for it again?`
+                  : `Deactivate "${confirmState.doc.name}"? Students will no longer be able to apply for it.`}
+              </p>
             </div>
 
-            <div className="cd-modal-footer">
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'flex-end',
+                gap: 10,
+                padding: '14px 20px',
+                borderTop: '1px solid rgba(111, 90, 79, 0.16)',
+              }}
+            >
               <button
                 type="button"
-                disabled={confirmBusy}
                 onClick={() => setConfirmState(null)}
+                disabled={confirmBusy}
                 className="cd-btn cd-btn-secondary"
               >
                 {confirmState.kind === 'discard' ? 'Keep Editing' : 'Cancel'}
               </button>
               <button
                 type="button"
-                disabled={confirmBusy}
                 onClick={executeConfirmAction}
-                className={`cd-btn ${
-                  confirmState.kind === 'discard' || !confirmState.nextActive
-                    ? 'cd-btn-danger'
-                    : 'cd-btn-success'
-                }`}
+                disabled={confirmBusy}
+                className="cd-btn cd-btn-primary"
               >
                 {confirmBusy
-                  ? confirmState.nextActive
-                    ? 'Activating…'
-                    : 'Deactivating…'
+                  ? 'Please wait…'
                   : confirmState.kind === 'discard'
-                  ? 'Discard Changes'
+                  ? 'Discard'
                   : confirmState.nextActive
-                  ? 'Yes, Activate'
-                  : 'Yes, Deactivate'}
+                  ? 'Activate'
+                  : 'Deactivate'}
               </button>
             </div>
           </div>

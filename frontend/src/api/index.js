@@ -59,6 +59,25 @@ async function req(method, path, body) {
   return json?.data !== undefined ? json.data : json
 }
 
+// ── helper: extract safe filename from Content-Disposition (prefers filename*) ──
+function parseDownloadFilename(disposition, fallbackFileName) {
+  if (!disposition) return fallbackFileName
+  const utf8Match = disposition.match(/filename\*\s*=\s*(?:UTF-8''|utf-8'')([^;\r\n]+)/i)
+  let raw = utf8Match?.[1]?.trim()
+  if (!raw) {
+    const asciiMatch = disposition.match(/filename\s*=\s*(?:"([^"]+)"|([^;\r\n]+))/i)
+    raw = (asciiMatch?.[1] || asciiMatch?.[2] || '').trim()
+  }
+  if (!raw) return fallbackFileName
+  try {
+    raw = decodeURIComponent(raw)
+  } catch {
+    // keep raw filename if not percent-encoded
+  }
+  const cleaned = raw.replace(/[/\\]+/g, '_').replace(/^["']|["']$/g, '').trim()
+  return cleaned || fallbackFileName
+}
+
 // ── normalise the user object from the backend ──────────────────────
 function normaliseUser(raw) {
   if (!raw) return null
@@ -477,36 +496,51 @@ const api = {
   getMyIssuedDocuments: async () => {
     const response = await req('GET', '/issuance/my')
     const data = response?.data ?? response
-    return Array.isArray(data) ? data : (data?.issuedDocuments || [])
+    return Array.isArray(data)
+      ? data
+      : (data?.issuedDocuments || data?.documents || data?.items || [])
   },
 
-  // Student: generate a 6-digit pickup OTP (valid for 30 minutes)
-  generateCollectionOtp: async issuedDocumentId => {
-    if (!issuedDocumentId) throw new Error('Issued Document ID is required.')
-    return req('POST', `/issuance/${issuedDocumentId}/generate-otp`)
+  // Student: request a 6-digit pickup OTP strictly from the backend
+  generateCollectionOtp: async identifier => {
+    const id = String(identifier || '').trim()
+    if (!id) {
+      throw new Error('Issued Document ID, Application ID, or Document Number is required.')
+    }
+    return req('POST', `/issuance/${encodeURIComponent(id)}/generate-otp`)
   },
 
-  // Final-stage Staff / Admin: generate & issue soft-copy PDF
+  // Any Staff / Admin (regardless of department or designation): generate & issue soft-copy PDF
   issueSoftCopy: async applicationId => {
-    if (!applicationId) throw new Error('Application ID is required.')
-    return req('POST', `/issuance/applications/${applicationId}/soft-copy`)
+    const id = String(applicationId || '').trim()
+    if (!id) throw new Error('Application ID is required.')
+    return req('POST', `/issuance/applications/${encodeURIComponent(id)}/soft-copy`)
   },
 
-  // Final-stage Staff / Admin: mark hard-copy ready for pickup
+  // Any Staff / Admin (regardless of department or designation): mark hard-copy ready for pickup
   issueHardCopy: async applicationId => {
-    if (!applicationId) throw new Error('Application ID is required.')
-    return req('POST', `/issuance/applications/${applicationId}/hard-copy`)
+    const id = String(applicationId || '').trim()
+    if (!id) throw new Error('Application ID is required.')
+    return req('POST', `/issuance/applications/${encodeURIComponent(id)}/hard-copy`)
   },
 
-  // Final-stage Staff / Admin: verify student's 6-digit pickup OTP
-  verifyCollectionOtp: async (issuedDocumentId, otp) => {
-    if (!issuedDocumentId) throw new Error('Issued Document ID is required.')
-    return req('POST', `/issuance/${issuedDocumentId}/verify-otp`, { otp })
+  // Verify student's 6-digit pickup OTP by issuedDocument._id, application._id, or documentNumber
+  verifyCollectionOtp: async (identifier, otp) => {
+    const id = String(identifier || '').trim()
+    const cleanOtp = String(otp || '').trim()
+    if (!id) {
+      throw new Error('Issued Document ID, Application ID, or Document Number is required.')
+    }
+    if (!cleanOtp) {
+      throw new Error('Please enter the 6-digit pickup OTP.')
+    }
+    return req('POST', `/issuance/${encodeURIComponent(id)}/verify-otp`, { otp: cleanOtp })
   },
 
   getIssuedDocumentById: async issuedDocumentId => {
-    if (!issuedDocumentId) throw new Error('Issued Document ID is required.')
-    const response = await req('GET', `/issuance/${issuedDocumentId}`)
+    const id = String(issuedDocumentId || '').trim()
+    if (!id) throw new Error('Issued Document ID is required.')
+    const response = await req('GET', `/issuance/${encodeURIComponent(id)}`)
     const data = response?.data ?? response
     return data?.issuedDocument ?? data
   },
@@ -518,7 +552,89 @@ const api = {
   },
 
   getIssuedDocumentDownloadUrl: issuedDocumentId =>
-    `${BASE}/issuance/${issuedDocumentId}/download`,
+    `${BASE}/issuance/${encodeURIComponent(String(issuedDocumentId || '').trim())}/download`,
+
+  // Download or open an issued PDF (handles both streamed PDF binary and JSON download URL)
+  downloadIssuedDocument: async (identifier, fallbackFileName = 'certificate.pdf') => {
+    const id = String(identifier || '').trim()
+    if (!id) {
+      throw new Error('Issued Document ID is required.')
+    }
+
+    let res
+    try {
+      res = await fetch(`${BASE}/issuance/${encodeURIComponent(id)}/download`, {
+        method: 'GET',
+        credentials: 'include',
+      })
+    } catch {
+      throw new Error('Cannot reach the server. Check your connection.')
+    }
+
+    if (!res.ok) {
+      let message = `Download failed (${res.status}).`
+      const errType = res.headers.get('content-type') || ''
+      if (errType.includes('application/json')) {
+        try {
+          const json = await res.json()
+          message = json?.message || json?.error || message
+        } catch {
+          // keep fallback message
+        }
+      } else {
+        const text = await res.text().catch(() => '')
+        if (text) message = text.slice(0, 200)
+      }
+      throw new Error(message)
+    }
+
+    const contentType = res.headers.get('content-type') || ''
+
+    // Case A: backend returns JSON with a hosted or signed PDF URL
+    if (contentType.includes('application/json')) {
+      const json = await res.json()
+      const data = json?.data !== undefined ? json.data : json
+      const fileUrl =
+        data?.downloadUrl ||
+        data?.fileUrl ||
+        data?.url ||
+        json?.downloadUrl ||
+        json?.fileUrl ||
+        json?.url
+
+      if (!fileUrl) {
+        throw new Error('Download link was not returned by the server.')
+      }
+
+      const link = document.createElement('a')
+      link.href = fileUrl
+      link.target = '_blank'
+      link.rel = 'noopener noreferrer'
+      link.download = fallbackFileName
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      return { mode: 'url', fileUrl }
+    }
+
+    // Case B: backend streams the PDF binary
+    const blob = await res.blob()
+    const fileName = parseDownloadFilename(
+      res.headers.get('content-disposition') || '',
+      fallbackFileName
+    )
+
+    const blobUrl = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = blobUrl
+    link.download = fileName
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 10000)
+
+    return { mode: 'blob', fileName }
+  },
 
   // ── legacy stubs (kept safe so older views do not crash) ─────────
   requests:    () => Promise.resolve([]),

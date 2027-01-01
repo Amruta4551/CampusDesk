@@ -37,6 +37,9 @@ createRoot(document.getElementById('root')).render(
         <Route path="/office/issued-documents" element={<Protected roles={['admin']}>{u => <AdminIssuedDocuments user={u} />}</Protected>} />
         <Route path="/certificate/:id" element={<Protected>{u => <Certificate user={u} />}</Protected>} />
         <Route path="/verify" element={<VerifyCertificate />} />
+        <Route path="/verify/scan" element={<VerifyCertificate scanMode />} />
+        <Route path="/verify/:documentId" element={<VerifyCertificate />} />
+        <Route path="/issued-document/verify/scan" element={<VerifyCertificate scanMode />} />
         <Route path="/issued-document/verify/:documentId" element={<VerifyCertificate />} />
         {/* Staff password-setup link (from invitation email) — all casings the backend may send */}
         <Route path="/createPassword" element={<CreatePassword />} />

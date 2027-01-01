@@ -33,24 +33,13 @@ const formatStatusLabel = status =>
     .toLowerCase()
     .replace(/\b\w/g, char => char.toUpperCase())
 
-function getFinalStageTask(app) {
-  const tasks = Array.isArray(app?.tasks) ? app.tasks : []
-  if (tasks.length > 0) {
-    return [...tasks].sort((a, b) => a.stageNumber - b.stageNumber).at(-1)
-  }
-  const snapshot = Array.isArray(app?.workflowSnapshot) ? app.workflowSnapshot : []
-  if (snapshot.length > 0) {
-    return [...snapshot].sort((a, b) => a.stageNumber - b.stageNumber).at(-1)
-  }
-  return null
+function isStaffOrAdminUser(user) {
+  const role = String(user?.role || '').trim().toLowerCase()
+  return role === 'staff' || role === 'admin'
 }
 
-function canIssueApplication(app, user, staffProfile) {
-  if (user?.role === 'admin') return true
-  if (!staffProfile?.designation) return false
-  const finalTask = getFinalStageTask(app)
-  if (!finalTask || finalTask.approverRole !== 'staff') return false
-  return finalTask.designation === staffProfile.designation
+function canIssueApplication(user) {
+  return isStaffOrAdminUser(user)
 }
 
 function renderSubmittedValue(rawVal, field, student) {
@@ -76,9 +65,10 @@ function renderSubmittedValue(rawVal, field, student) {
 
 function buildSubmittedRows(application) {
   if (!application) return []
-  const formData = application.formData && typeof application.formData === 'object'
-    ? application.formData
-    : {}
+  const formData =
+    application.formData && typeof application.formData === 'object'
+      ? application.formData
+      : {}
   const fields = Array.isArray(application.document?.formFields)
     ? application.document.formFields
     : []
@@ -96,7 +86,10 @@ function buildSubmittedRows(application) {
     if (usedKeys.has(key)) return
     rows.push({
       key,
-      label: key.replace(/([A-Z])/g, ' $1').replace(/[_-]+/g, ' ').replace(/^./, c => c.toUpperCase()),
+      label: key
+        .replace(/([A-Z])/g, ' $1')
+        .replace(/[_-]+/g, ' ')
+        .replace(/^./, c => c.toUpperCase()),
       value: renderSubmittedValue(val, null, application.student),
     })
   })
@@ -128,11 +121,19 @@ export default function StaffApprovals({ user, onLogout }) {
   // Confirmation modal for issuing soft copy / marking hard copy ready
   const [confirmIssue, setConfirmIssue] = useState(null) // { app, mode: 'SOFT_COPY' | 'HARD_COPY' }
 
-  // Counter OTP verification modal
-  const [otpModalApp, setOtpModalApp] = useState(null)
+  // Counter OTP verification modal (works for both card-level and standalone toolbar trigger)
+  const [otpModalApp, setOtpModalApp] = useState(null) // null | { _id: '' } | appObj
   const [otpValue, setOtpValue] = useState('')
   const [manualIssuedId, setManualIssuedId] = useState('')
   const [otpError, setOtpError] = useState('')
+
+  const canVerifyOtp = isStaffOrAdminUser(user)
+
+  async function refreshActiveTab() {
+    if (tab === 'pending') await loadPending()
+    else if (tab === 'issue') await loadIssueQueue()
+    else await loadHistory()
+  }
 
   async function loadPending() {
     setLoading(true)
@@ -289,13 +290,16 @@ export default function StaffApprovals({ user, onLogout }) {
     }
   }
 
-  function openOtpModal(app) {
-    const knownId =
-      app?.issuedDocumentId ||
-      app?.issuedDocument?._id ||
-      localIssuedDocs[app?._id]?._id ||
-      ''
-    setOtpModalApp(app)
+  function openOtpModal(app = null) {
+    const knownId = app
+      ? app?.issuedDocument?.documentNumber ||
+        app?.issuedDocumentId ||
+        app?.issuedDocument?._id ||
+        localIssuedDocs[app?._id]?._id ||
+        app?._id ||
+        ''
+      : ''
+    setOtpModalApp(app || { _id: 'manual' })
     setOtpValue('')
     setManualIssuedId(knownId)
     setOtpError('')
@@ -303,12 +307,12 @@ export default function StaffApprovals({ user, onLogout }) {
 
   async function handleVerifyOtp(e) {
     e.preventDefault()
-    if (!otpModalApp) return
-    const issuedId = manualIssuedId.trim()
+    if (!otpModalApp || !canVerifyOtp) return
+    const identifier = manualIssuedId.trim()
     const cleanOtp = otpValue.trim()
 
-    if (!issuedId) {
-      setOtpError('Issued Document ID is missing. Paste it from the issued record.')
+    if (!identifier) {
+      setOtpError('Enter the Document No, Issued Document ID, or Application ID.')
       return
     }
     if (!/^\d{6}$/.test(cleanOtp)) {
@@ -316,15 +320,16 @@ export default function StaffApprovals({ user, onLogout }) {
       return
     }
 
-    setBusyId(otpModalApp._id)
+    const lockKey = otpModalApp._id || 'otp'
+    setBusyId(lockKey)
     setOtpError('')
     try {
-      await api.verifyCollectionOtp(issuedId, cleanOtp)
+      await api.verifyCollectionOtp(identifier, cleanOtp)
       showSuccess('OTP verified. Document marked as Collected.')
       setOtpModalApp(null)
       setOtpValue('')
       setManualIssuedId('')
-      await loadIssueQueue()
+      await refreshActiveTab()
     } catch (err) {
       setOtpError(err.message || 'OTP verification failed.')
     } finally {
@@ -333,7 +338,15 @@ export default function StaffApprovals({ user, onLogout }) {
   }
 
   const submittedRows = buildSubmittedRows(reviewTask?.application)
-  const visibleIssueApps = issueApps.filter(app => canIssueApplication(app, user, staffProfile))
+  const visibleIssueApps = canIssueApplication(user) ? issueApps : []
+  const hasPrefilledId = Boolean(
+    otpModalApp &&
+      otpModalApp._id !== 'manual' &&
+      (otpModalApp.issuedDocument?.documentNumber ||
+        otpModalApp.issuedDocumentId ||
+        otpModalApp.issuedDocument?._id ||
+        localIssuedDocs[otpModalApp._id]?._id)
+  )
 
   return (
     <div className="min-h-screen">
@@ -377,14 +390,26 @@ export default function StaffApprovals({ user, onLogout }) {
               History
             </button>
           </div>
-          <button
-            type="button"
-            className="office-department-clear"
-            onClick={() => (tab === 'pending' ? loadPending() : tab === 'issue' ? loadIssueQueue() : loadHistory())}
-            disabled={loading}
-          >
-            Refresh
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {canVerifyOtp && (
+              <button
+                type="button"
+                className="btn p"
+                onClick={() => openOtpModal(null)}
+                disabled={loading || Boolean(busyId)}
+              >
+                Verify Pickup OTP
+              </button>
+            )}
+            <button
+              type="button"
+              className="office-department-clear"
+              onClick={refreshActiveTab}
+              disabled={loading}
+            >
+              Refresh
+            </button>
+          </div>
         </section>
 
         {error && (
@@ -500,7 +525,7 @@ export default function StaffApprovals({ user, onLogout }) {
                           Mark Ready for Pickup
                         </button>
                       )}
-                      {isAwaiting && (
+                      {isAwaiting && canVerifyOtp && (
                         <button
                           type="button"
                           className="btn p"
@@ -558,7 +583,9 @@ export default function StaffApprovals({ user, onLogout }) {
       {reviewTask && (
         <Modal
           title={reviewTask.application?.document?.name || 'Review Application'}
-          onClose={() => { if (!busyId) setReviewTask(null) }}
+          onClose={() => {
+            if (!busyId) setReviewTask(null)
+          }}
         >
           {reviewLoading ? (
             <p className="text-sm opacity-75">Loading application details…</p>
@@ -629,7 +656,9 @@ export default function StaffApprovals({ user, onLogout }) {
       {confirmIssue && (
         <Modal
           title={confirmIssue.mode === 'SOFT_COPY' ? 'Issue Soft Copy?' : 'Mark Ready for Pickup?'}
-          onClose={() => { if (!busyId) setConfirmIssue(null) }}
+          onClose={() => {
+            if (!busyId) setConfirmIssue(null)
+          }}
         >
           <div className="grid gap-4">
             <p className="text-sm">
@@ -663,20 +692,18 @@ export default function StaffApprovals({ user, onLogout }) {
       {otpModalApp && (
         <Modal
           title="Verify Pickup OTP"
-          onClose={() => { if (!busyId) setOtpModalApp(null) }}
+          onClose={() => {
+            if (!busyId) setOtpModalApp(null)
+          }}
         >
           <form onSubmit={handleVerifyOtp} className="grid gap-3">
-            <p className="text-sm opacity-80">
-              Ask <strong>{otpModalApp.student?.name || 'the student'}</strong> for the 6-digit OTP shown in their login.
-            </p>
-
-            {!(otpModalApp.issuedDocumentId || otpModalApp.issuedDocument?._id || localIssuedDocs[otpModalApp._id]?._id) && (
+            {!hasPrefilledId && (
               <label className="grid gap-1 text-sm font-semibold">
-                Issued Document ID
+                Document No / Issued Document ID / Application ID
                 <input
                   value={manualIssuedId}
                   onChange={e => setManualIssuedId(e.target.value)}
-                  placeholder="Paste IssuedDocument _id"
+                  placeholder="Enter Document No or ID"
                   required
                 />
               </label>
